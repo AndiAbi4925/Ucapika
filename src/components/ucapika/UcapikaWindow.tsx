@@ -27,6 +27,7 @@ import { HotkeyInput } from "../ui/HotkeyInput";
 import { UcapikaDictionary } from "./UcapikaDictionary";
 import { UcapikaHistory } from "./UcapikaHistory";
 import { UcapikaNotes } from "./UcapikaNotes";
+import { UcapikaStartup } from "./UcapikaStartup";
 import "./ucapika.css";
 
 const isMac = getPlatform() === "darwin";
@@ -169,6 +170,7 @@ export function UcapikaWindow() {
   const tone = useSettingsStore((state) => state.toneStyles.other);
   const historyEnabled = useSettingsStore((state) => state.dataRetentionEnabled);
   const autoPasteEnabled = useSettingsStore((state) => state.autoPasteEnabled);
+  const activationMode = useSettingsStore((state) => state.activationMode);
   const models = useUcapikaModels(model);
   const mic = useUcapikaMicrophone(selectedMic);
   const setTesting = mic.setTesting;
@@ -200,7 +202,9 @@ export function UcapikaWindow() {
   }
   const dictationLabel =
     isMac && (!dictationKey || isGlobeLikeHotkey(dictationKey))
-      ? "Fn × 2"
+      ? activationMode === "push"
+        ? "Hold Fn"
+        : "Fn × 2"
       : dictationKey || "Ctrl + Win";
 
   useEffect(() => {
@@ -528,7 +532,11 @@ export function UcapikaWindow() {
               <Card title="Shortcuts">
                 <div className="uc-shortcut">
                   <span>
-                    Dictation {isMac && isGlobeLikeHotkey(dictationKey) && "· press twice"}
+                    Dictation{" "}
+                    {isMac &&
+                      isGlobeLikeHotkey(dictationKey) &&
+                      activationMode === "tap" &&
+                      "· press twice"}
                   </span>
                   <HotkeyInput
                     value={dictationKey}
@@ -539,6 +547,20 @@ export function UcapikaWindow() {
                   <span>Voice edit</span>
                   <HotkeyInput value={editKey} onChange={(key) => void saveShortcut(key, "edit")} />
                 </div>
+                <label className="uc-field">
+                  Recording shortcut behavior
+                  <select
+                    value={activationMode}
+                    onChange={(event) =>
+                      useSettingsStore
+                        .getState()
+                        .setActivationMode(event.target.value === "push" ? "push" : "tap")
+                    }
+                  >
+                    <option value="tap">Toggle recording</option>
+                    <option value="push">Hold to talk</option>
+                  </select>
+                </label>
                 {isMac && (
                   <p>
                     For Fn × 2, set the Globe/Fn key action to Do Nothing in macOS Keyboard settings
@@ -595,6 +617,11 @@ export function UcapikaWindow() {
             </div>
             {modelCards}
             <SpeechFallbackSettings />
+            {getPlatform() !== "linux" && api.getAutoStartEnabled && (
+              <Card title="Startup">
+                <UcapikaStartup />
+              </Card>
+            )}
             <Card title="Privacy and delivery" detail="Ucapika discards audio after processing.">
               {historyPreference}
               <label className="uc-check">
