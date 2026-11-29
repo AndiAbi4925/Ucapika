@@ -204,9 +204,11 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
       const result = await window.electronAPI.deleteNote(id);
       if (!result.success) throw new Error("Delete failed");
       setNotes((items) => items.filter((note) => note.id !== id));
-      draft.current = null;
-      setEditor(null);
-      setConfirming(false);
+      if (draft.current === item) {
+        draft.current = null;
+        setEditor(null);
+        setConfirming(false);
+      }
     } catch {
       setError("Could not delete this note.");
     } finally {
