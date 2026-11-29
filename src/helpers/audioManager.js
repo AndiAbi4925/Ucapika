@@ -2452,6 +2452,12 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       if (wasCancelled()) return;
       this._recordDictationCompleted(result);
       pipeline.resultHandled = this.onTranscriptionComplete?.(result);
+      // Ucapika's native target belongs to this reservation through delivery.
+      // Releasing it at the end of ASR invalidates a paste still checking focus.
+      if (isUcapikaDesktop()) {
+        await pipeline.resultHandled;
+        if (wasCancelled()) return;
+      }
 
       if (result?.source === "openwhispr") {
         window.dispatchEvent(new Event("usage-changed"));
@@ -6734,6 +6740,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         ...this._takePendingResultExtras(),
         ...(batchWarning ? { warning: batchWarning } : {}),
       });
+      if (isUcapikaDesktop()) {
+        await delivery.resultHandled;
+        if (wasCancelled()) return true;
+      }
 
       // Only a stream on OpenWhispr Cloud credentials draws on the account's
       // word allowance; opted-in history and insights sync push the local row

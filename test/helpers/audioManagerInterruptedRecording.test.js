@@ -368,6 +368,37 @@ test("processing hands the delivered result, or the failed save, to its pipeline
   assert.strictEqual(failure.resultHandled, saved);
 });
 
+test("Ucapika keeps the recording reservation through delayed result delivery", async (t) => {
+  const { createManager } = await load(t, {
+    ...keptAudio,
+    useLocalWhisper: true,
+    localTranscriptionProvider: "whisper",
+    whisperModel: "base",
+  });
+  window.electronAPI.product = "ucapika";
+  const enteredDelivery = deferred();
+  const delivered = deferred();
+  const states = [];
+  const manager = processingManager(
+    createManager,
+    Promise.resolve({ success: true, text: "hello", source: "local", timings: {} })
+  );
+  manager.onStateChange = (state) => states.push(state);
+  manager.onTranscriptionComplete = () => {
+    enteredDelivery.resolve();
+    return delivered.promise;
+  };
+  const pipeline = manager._startProcessingPipeline();
+  const processing = manager.processAudio(audio(), {}, pipeline);
+  await enteredDelivery.promise;
+  assert.equal(manager.isProcessing, true);
+  assert.deepEqual(states, []);
+  delivered.resolve();
+  await processing;
+  assert.equal(manager.isProcessing, false);
+  assert.equal(states.at(-1).isProcessing, false);
+});
+
 test("a streaming spool lasts until its result is saved, without holding up the stop", async (t) => {
   const { createManager } = await load(t);
   const handled = deferred();
