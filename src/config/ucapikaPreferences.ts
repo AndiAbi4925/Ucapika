@@ -38,9 +38,12 @@ export function initializeUcapikaPreferences(storage: Pick<Storage, "getItem" | 
     whisperModel: UCAPIKA_SPEECH_MODEL,
     useCleanupModel: "false",
     floatingIconAutoHide: "true",
-    audioRetentionDays: "0",
+    ...(storage.getItem("onboardingCompleted") !== "true" && { dataRetentionEnabled: "false" }),
   };
   for (const [key, value] of Object.entries(defaults)) {
     if (storage.getItem(key) === null) storage.setItem(key, value);
+  }
+  if (storage.getItem("audioRetentionDays") !== "0") {
+    storage.setItem("audioRetentionDays", "0");
   }
 }

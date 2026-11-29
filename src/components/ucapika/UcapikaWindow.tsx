@@ -168,9 +168,22 @@ export function UcapikaWindow() {
   const toneEnabled = useSettingsStore((state) => state.toneStyleEnabled);
   const tone = useSettingsStore((state) => state.toneStyles.other);
   const historyEnabled = useSettingsStore((state) => state.dataRetentionEnabled);
+  const autoPasteEnabled = useSettingsStore((state) => state.autoPasteEnabled);
   const models = useUcapikaModels(model);
   const mic = useUcapikaMicrophone(selectedMic);
   const setTesting = mic.setTesting;
+  const historyPreference = (
+    <label className="uc-check">
+      <input
+        type="checkbox"
+        checked={historyEnabled}
+        onChange={(event) =>
+          useSettingsStore.getState().setDataRetentionEnabled(event.target.checked)
+        }
+      />
+      Save new dictations in local history
+    </label>
+  );
   async function saveDictationNote(text: string) {
     if (savingNote.current) return;
     savingNote.current = true;
@@ -471,6 +484,9 @@ export function UcapikaWindow() {
               <>
                 {permissions}
                 {modelCards}
+                <Card title="History" detail="Save text locally for search and export.">
+                  {historyPreference}
+                </Card>
                 <button
                   className="uc-button uc-primary"
                   type="button"
@@ -579,6 +595,20 @@ export function UcapikaWindow() {
             </div>
             {modelCards}
             <SpeechFallbackSettings />
+            <Card title="Privacy and delivery" detail="Ucapika discards audio after processing.">
+              {historyPreference}
+              <label className="uc-check">
+                <input
+                  type="checkbox"
+                  checked={autoPasteEnabled}
+                  onChange={(event) =>
+                    useSettingsStore.getState().setAutoPasteEnabled(event.target.checked)
+                  }
+                />
+                Insert results automatically
+              </label>
+              <p>Turn off automatic insertion to review and copy results from the popup.</p>
+            </Card>
             <Card title="Dictation output">
               <label className="uc-field">
                 Output mode

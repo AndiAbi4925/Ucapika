@@ -43,6 +43,8 @@ test("Ucapika repairs hosted defaults before hydration and sends cleanup to the 
   assert.equal(getSettings().whisperModel, "base");
   assert.equal(getSettings().useCleanupModel, true);
   assert.equal(getSettings().allowOpenAIFallback, false);
+  assert.equal(getSettings().dataRetentionEnabled, false);
+  assert.equal(getSettings().audioRetentionDays, 0);
 
   // An inherited settings update must be harmless to the active request routes.
   useSettingsStore.setState({
@@ -72,6 +74,22 @@ test("Ucapika repairs hosted defaults before hydration and sends cleanup to the 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].model, "qwen3.5-2b-q4_k_m");
   assert.match(calls[0].prompt, /um the draft is ready/);
+});
+
+test("Ucapika keeps established text history preferences and disables audio retention", async (t) => {
+  const { storage } = installBrowserGlobals(t, {
+    initialStorage: {
+      onboardingCompleted: "true",
+      dataRetentionEnabled: "true",
+      audioRetentionDays: "30",
+    },
+    window: { electronAPI: { product: "ucapika" } },
+  });
+  const vite = await createRendererServer(t);
+  const { getSettings } = await vite.ssrLoadModule("/stores/settingsStore.ts");
+  assert.equal(getSettings().dataRetentionEnabled, true);
+  assert.equal(getSettings().audioRetentionDays, 0);
+  assert.equal(storage.getItem("audioRetentionDays"), "0");
 });
 
 test("Ucapika answers session checks locally without calling the hosted API", async (t) => {

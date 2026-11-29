@@ -269,7 +269,9 @@ function getEffectiveRetentionPreferences() {
   const policyState = usePolicyStore.getState();
   return {
     dataRetentionEnabled: effectiveLocalHistoryEnabled(policyState, settings.dataRetentionEnabled),
-    audioRetentionDays: effectiveAudioRetentionDays(policyState, settings.audioRetentionDays),
+    audioRetentionDays: isUcapikaDesktop()
+      ? 0
+      : effectiveAudioRetentionDays(policyState, settings.audioRetentionDays),
   };
 }
 
@@ -2208,6 +2210,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     segments,
     mimeType,
   }) {
+    if (isUcapikaDesktop()) return;
     // This must run after MediaRecorder's final dataavailable event, so decide
     // whether to retain the discarded audio from the snapshot rather than live
     // manager state (which may already belong to a new recording).
@@ -4909,6 +4912,11 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     }
 
     try {
+      if (isUcapikaDesktop() && !getEffectiveRetentionPreferences().dataRetentionEnabled) {
+        this.lastAudioBlob = null;
+        this.lastAudioMetadata = null;
+        return true;
+      }
       const result = await window.electronAPI.saveTranscription(text, rawText, {
         clientTranscriptionId: eventId,
         routeKind: this.translationRequested ? "translation" : null,
@@ -5011,6 +5019,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   }
 
   async saveDiscardedTranscription(blob, durationSeconds, analyticsOccurredAt = null) {
+    if (isUcapikaDesktop()) return;
     let savedId = null;
     try {
       const result = await window.electronAPI.saveTranscription("", null, {
