@@ -221,13 +221,20 @@ final class TranscriptPromise: NSObject, NSPasteboardItemDataProvider {
     let transcript: String
     let session: String
     let item = NSPasteboardItem()
+    private let leaveTranscriptOnTimeout: Bool
     private var changeCount = 0
     private var readAt: TimeInterval?
 
-    init(pasteboard: NSPasteboard, transcript: String, session: String) {
+    init(
+        pasteboard: NSPasteboard,
+        transcript: String,
+        session: String,
+        leaveTranscriptOnTimeout: Bool = true
+    ) {
         self.pasteboard = pasteboard
         self.transcript = transcript
         self.session = session
+        self.leaveTranscriptOnTimeout = leaveTranscriptOnTimeout
     }
 
     func write() -> Bool {
@@ -258,8 +265,7 @@ final class TranscriptPromise: NSObject, NSPasteboardItemDataProvider {
         if pasteboard.changeCount != changeCount {
             return "PASTE_REPLACED"
         }
-        // A promise dies with this process, so leave the transcript itself.
-        if guardedTargetPid == nil {
+        if leaveTranscriptOnTimeout {
             item.setString(transcript, forType: .string)
         }
         return "PASTE_NOT_READ"
@@ -286,7 +292,12 @@ if guardedTargetPid != nil {
 
 // Written right before ⌘V, so nothing else lands on the pasteboard in between.
 let promise = pasteSession.map {
-    TranscriptPromise(pasteboard: .general, transcript: $0.transcript, session: $0.id)
+    TranscriptPromise(
+        pasteboard: .general,
+        transcript: $0.transcript,
+        session: $0.id,
+        leaveTranscriptOnTimeout: guardedTargetPid == nil
+    )
 }
 guard guardedTargetIsFrontmost() else { exit(4) }
 if let promise = promise, !promise.write() {

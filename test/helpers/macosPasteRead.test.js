@@ -20,7 +20,8 @@ case "own":
     let promise = TranscriptPromise(
         pasteboard: pasteboard,
         transcript: String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self),
-        session: arguments[4]
+        session: arguments[4],
+        leaveTranscriptOnTimeout: arguments[5] == "fallback"
     )
     guard promise.write() else { exit(1) }
     let postedAt = ProcessInfo.processInfo.systemUptime
@@ -62,8 +63,14 @@ function buildHarness(t) {
   return binary;
 }
 
-function runOwner(binary, board, budgetMs, transcript) {
-  const owner = spawn(binary, ["own", board, String(budgetMs), "session-1"]);
+function runOwner(binary, board, budgetMs, transcript, { guarded = false } = {}) {
+  const owner = spawn(binary, [
+    "own",
+    board,
+    String(budgetMs),
+    "session-1",
+    guarded ? "guarded" : "fallback",
+  ]);
   owner.stdin.end(transcript);
   let output = "";
   const posted = new Promise((resolve) => {
@@ -112,6 +119,12 @@ test(
         const owner = runOwner(binary, board, 200, "never read");
         assert.match(await owner.exited, /^PASTE_POSTED\nPASTE_NOT_READ\n$/);
         assert.equal(run(binary, "read", board), "never read");
+      });
+
+      await t.test("guarded delivery does not leave unread text behind", async () => {
+        const owner = runOwner(binary, board, 200, "never read", { guarded: true });
+        assert.match(await owner.exited, /^PASTE_POSTED\nPASTE_NOT_READ\n$/);
+        assert.equal(run(binary, "read", board), "<none>");
       });
 
       await t.test("a copy before the read is reported as replaced", async () => {
