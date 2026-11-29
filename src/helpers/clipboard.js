@@ -1329,6 +1329,7 @@ class ClipboardManager {
         let output = "";
         let errorOutput = "";
         let hasTimedOut = false;
+        let approvalStarted = false;
         // Set once the binary reports the transcript going out (⌘V posted, or typing
         // begun). From then on it is never retried or handed to osascript, either of
         // which would paste it twice.
@@ -1354,11 +1355,22 @@ class ClipboardManager {
         if (session) {
           // An older binary exits without reading the transcript.
           pasteProcess.stdin.on("error", () => {});
-          pasteProcess.stdin.end(text);
+          if (guarded) {
+            pasteProcess.stdin.write(Buffer.from(text, "utf8").toString("base64") + "\n");
+          } else {
+            pasteProcess.stdin.end(text);
+          }
         }
 
         pasteProcess.stdout.on("data", (data) => {
           output += data.toString();
+          if (guarded && !approvalStarted && /^PASTE_READY$/m.test(output)) {
+            approvalStarted = true;
+            void this._validatePasteTarget(options).then(
+              () => pasteProcess.stdin.end("approve\n"),
+              () => pasteProcess.stdin.end("decline\n")
+            );
+          }
           const posted = !settleRead && PASTE_POSTED.exec(output);
           if (!posted) return;
           const method = posted[1] ? "typed" : "cgevent";

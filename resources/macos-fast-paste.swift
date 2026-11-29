@@ -17,6 +17,8 @@ func argument(after flag: String) -> String? {
     return CommandLine.arguments[index + 1]
 }
 
+let guardedTargetPid: pid_t? = argument(after: "--target-pid").flatMap { Int32($0) }
+
 // `--await-read <ms> --session <id>` pastes the transcript given on stdin and
 // reports when the target reads it, so the caller restores the user's clipboard
 // after the paste has landed instead of on a timer that a late reader outlasts
@@ -28,11 +30,17 @@ let pasteSession: (budgetMs: Int, id: String, transcript: String)? = {
     guard !copyMode,
           let budgetMs = argument(after: "--await-read").flatMap({ Int($0) }),
           let id = argument(after: "--session") else { return nil }
-    let transcript = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+    let data: Data
+    if guardedTargetPid != nil {
+        guard let line = readLine(), let decoded = Data(base64Encoded: line) else { return nil }
+        data = decoded
+    } else {
+        data = FileHandle.standardInput.readDataToEndOfFile()
+    }
+    let transcript = String(decoding: data, as: UTF8.self)
     return (budgetMs, id, transcript)
 }()
 
-let guardedTargetPid: pid_t? = argument(after: "--target-pid").flatMap { Int32($0) }
 func guardedTargetIsFrontmost() -> Bool {
     guard let pid = guardedTargetPid else { return true }
     return pid > 0 && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid &&
@@ -268,6 +276,12 @@ if copyMode && target == nil {
 guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, keyDown: true),
       let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, keyDown: false) else {
     exit(1)
+}
+
+if guardedTargetPid != nil {
+    print("PASTE_READY")
+    fflush(stdout)
+    guard readLine() == "approve", guardedTargetIsFrontmost() else { exit(4) }
 }
 
 // Written right before ⌘V, so nothing else lands on the pasteboard in between.
