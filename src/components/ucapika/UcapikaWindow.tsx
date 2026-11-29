@@ -1,5 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Check, ChevronRight, HelpCircle, Copy, Home, Settings } from "../icons";
+import {
+  BookOpen,
+  Check,
+  ChevronRight,
+  HelpCircle,
+  Copy,
+  Home,
+  NotebookPen,
+  Settings,
+} from "../icons";
 import { UCAPIKA_SPEECH_MODEL } from "../../config/ucapikaModels";
 import wordmark from "../../assets/ucapika-mark.svg";
 import { useControlPanelWindowDrag } from "../../hooks/useControlPanelWindowDrag";
@@ -14,6 +23,7 @@ import { isGlobeLikeHotkey } from "../../utils/hotkeys";
 import ApiKeyInput from "../ui/ApiKeyInput";
 import { HotkeyInput } from "../ui/HotkeyInput";
 import { UcapikaDictionary } from "./UcapikaDictionary";
+import { UcapikaNotes } from "./UcapikaNotes";
 import "./ucapika.css";
 
 const isMac = getPlatform() === "darwin";
@@ -22,6 +32,7 @@ const startKey = "onboardingCompleted";
 const sections = [
   { label: "Home", Icon: Home },
   { label: "Vocabulary", Icon: BookOpen },
+  { label: "Notes", Icon: NotebookPen },
   { label: "Settings", Icon: Settings },
   { label: "About", Icon: HelpCircle },
 ] as const;
@@ -129,6 +140,7 @@ export function UcapikaWindow() {
   useControlPanelWindowDrag(true);
   const api = window.electronAPI;
   const [section, setSection] = useState<Section>("Home");
+  const [notesVisited, setNotesVisited] = useState(false);
   const [configured, setConfigured] = useState(() => localStorage.getItem(startKey) === "true");
   const [history, setHistory] = useState<TranscriptionItem[]>([]);
   const [copied, setCopied] = useState<number | null>(null);
@@ -345,7 +357,10 @@ export function UcapikaWindow() {
               type="button"
               key={label}
               aria-current={section === label ? "page" : undefined}
-              onClick={() => setSection(label)}
+              onClick={() => {
+                if (label === "Notes") setNotesVisited(true);
+                setSection(label);
+              }}
             >
               <Icon size={17} aria-hidden="true" />
               {label}
@@ -440,6 +455,11 @@ export function UcapikaWindow() {
           </>
         )}
         {section === "Vocabulary" && <UcapikaDictionary />}
+        {notesVisited && (
+          <div hidden={section !== "Notes"}>
+            <UcapikaNotes />
+          </div>
+        )}
         {section === "Settings" && (
           <>
             <header className="uc-header">

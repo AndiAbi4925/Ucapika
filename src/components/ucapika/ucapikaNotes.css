@@ -1,0 +1,99 @@
+.uc-notes {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.75fr) minmax(0, 1.4fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.uc-notes-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  justify-content: space-between;
+}
+
+.uc-notes .uc-field input,
+.uc-notes .uc-field textarea {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  min-width: 0;
+  padding: 7px 10px;
+  width: 100%;
+}
+
+.uc-notes .uc-field textarea {
+  min-height: 230px;
+  resize: vertical;
+}
+
+.uc-notes-list ul {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: 370px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.uc-notes-list li button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  padding: 7px 9px;
+  text-align: start;
+  width: 100%;
+}
+
+.uc-notes-list li button:hover:enabled {
+  background: var(--bg-surface-hover);
+}
+
+.uc-notes-list li button[aria-current="true"] {
+  background: var(--bg-surface-active);
+  border-color: var(--border-primary);
+}
+
+.uc-notes-list li strong,
+.uc-notes-list li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-notes-list li span,
+.uc-notes-status {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.uc-notes-list li span:empty {
+  display: none;
+}
+
+.uc-notes-confirm {
+  border-top: 1px solid var(--border-primary);
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  padding-block-start: 10px;
+}
+
+@media (max-width: 710px) {
+  .uc-notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .uc-notes-list ul {
+    max-height: 150px;
+  }
+}
