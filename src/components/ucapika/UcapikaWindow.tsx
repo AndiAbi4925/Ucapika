@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronRight, HelpCircle, Copy, Home, Settings } from "../icons";
+import { BookOpen, Check, ChevronRight, HelpCircle, Copy, Home, Settings } from "../icons";
 import { UCAPIKA_SPEECH_MODEL } from "../../config/ucapikaModels";
 import wordmark from "../../assets/ucapika-mark.svg";
 import { useControlPanelWindowDrag } from "../../hooks/useControlPanelWindowDrag";
@@ -13,6 +13,7 @@ import { getPlatform } from "../../utils/platform";
 import { isGlobeLikeHotkey } from "../../utils/hotkeys";
 import ApiKeyInput from "../ui/ApiKeyInput";
 import { HotkeyInput } from "../ui/HotkeyInput";
+import { UcapikaDictionary } from "./UcapikaDictionary";
 import "./ucapika.css";
 
 const isMac = getPlatform() === "darwin";
@@ -20,6 +21,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeS
 const startKey = "onboardingCompleted";
 const sections = [
   { label: "Home", Icon: Home },
+  { label: "Vocabulary", Icon: BookOpen },
   { label: "Settings", Icon: Settings },
   { label: "About", Icon: HelpCircle },
 ] as const;
@@ -437,6 +439,7 @@ export function UcapikaWindow() {
             )}
           </>
         )}
+        {section === "Vocabulary" && <UcapikaDictionary />}
         {section === "Settings" && (
           <>
             <header className="uc-header">

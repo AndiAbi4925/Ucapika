@@ -231,6 +231,41 @@
   max-width: 100%;
 }
 
+.uc-text-input {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text-primary);
+  min-height: 34px;
+  min-width: 0;
+  padding: 5px 11px;
+}
+
+.uc-dictionary-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.uc-dictionary-form .uc-field {
+  flex: 1 1 180px;
+}
+
+.uc-dictionary-form .uc-button {
+  align-self: end;
+}
+
+.uc-dictionary-list {
+  margin: 0;
+  padding: 0;
+}
+
+.uc-dictionary-list li > span {
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+
 .uc-progress progress,
 .uc-progress meter {
   accent-color: var(--viz-teal-deep);
