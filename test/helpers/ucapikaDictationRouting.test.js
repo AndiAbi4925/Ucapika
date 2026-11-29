@@ -76,7 +76,7 @@ test("Ucapika repairs hosted defaults before hydration and sends cleanup to the 
   assert.match(calls[0].prompt, /um the draft is ready/);
 });
 
-test("Ucapika keeps established text history preferences and disables audio retention", async (t) => {
+test("Ucapika preserves established text history and legacy audio expiry preferences", async (t) => {
   const { storage } = installBrowserGlobals(t, {
     initialStorage: {
       onboardingCompleted: "true",
@@ -88,8 +88,8 @@ test("Ucapika keeps established text history preferences and disables audio rete
   const vite = await createRendererServer(t);
   const { getSettings } = await vite.ssrLoadModule("/stores/settingsStore.ts");
   assert.equal(getSettings().dataRetentionEnabled, true);
-  assert.equal(getSettings().audioRetentionDays, 0);
-  assert.equal(storage.getItem("audioRetentionDays"), "0");
+  assert.equal(getSettings().audioRetentionDays, 30);
+  assert.equal(storage.getItem("audioRetentionDays"), "30");
 });
 
 test("Ucapika answers session checks locally without calling the hosted API", async (t) => {
