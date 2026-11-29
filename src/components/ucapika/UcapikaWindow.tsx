@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
   Check,
   ChevronRight,
+  Clock,
   HelpCircle,
   Copy,
   Home,
@@ -10,6 +11,7 @@ import {
   Settings,
 } from "../icons";
 import { UCAPIKA_SPEECH_MODEL } from "../../config/ucapikaModels";
+import { saveUcapikaDictationNote } from "../../lib/ucapikaNotes";
 import wordmark from "../../assets/ucapika-mark.svg";
 import { useControlPanelWindowDrag } from "../../hooks/useControlPanelWindowDrag";
 import { useUcapikaMicrophone } from "../../hooks/useUcapikaMicrophone";
@@ -23,6 +25,7 @@ import { isGlobeLikeHotkey } from "../../utils/hotkeys";
 import ApiKeyInput from "../ui/ApiKeyInput";
 import { HotkeyInput } from "../ui/HotkeyInput";
 import { UcapikaDictionary } from "./UcapikaDictionary";
+import { UcapikaHistory } from "./UcapikaHistory";
 import { UcapikaNotes } from "./UcapikaNotes";
 import "./ucapika.css";
 
@@ -31,6 +34,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeS
 const startKey = "onboardingCompleted";
 const sections = [
   { label: "Home", Icon: Home },
+  { label: "History", Icon: Clock },
   { label: "Vocabulary", Icon: BookOpen },
   { label: "Notes", Icon: NotebookPen },
   { label: "Settings", Icon: Settings },
@@ -141,6 +145,9 @@ export function UcapikaWindow() {
   const api = window.electronAPI;
   const [section, setSection] = useState<Section>("Home");
   const [notesVisited, setNotesVisited] = useState(false);
+  const [openNoteId, setOpenNoteId] = useState<number>();
+  const [saveNoteError, setSaveNoteError] = useState("");
+  const savingNote = useRef(false);
   const [configured, setConfigured] = useState(() => localStorage.getItem(startKey) === "true");
   const [history, setHistory] = useState<TranscriptionItem[]>([]);
   const [copied, setCopied] = useState<number | null>(null);
@@ -158,9 +165,24 @@ export function UcapikaWindow() {
   const cloudFallbackEnabled = useSettingsStore((state) => state.allowOpenAIFallback);
   const toneEnabled = useSettingsStore((state) => state.toneStyleEnabled);
   const tone = useSettingsStore((state) => state.toneStyles.other);
+  const historyEnabled = useSettingsStore((state) => state.dataRetentionEnabled);
   const models = useUcapikaModels(model);
   const mic = useUcapikaMicrophone(selectedMic);
   const setTesting = mic.setTesting;
+  async function saveDictationNote(text: string) {
+    if (savingNote.current) return;
+    savingNote.current = true;
+    setSaveNoteError("");
+    try {
+      setOpenNoteId(await saveUcapikaDictationNote(text));
+      setNotesVisited(true);
+      setSection("Notes");
+    } catch {
+      setSaveNoteError("Could not save this note. Your dictation is still in History.");
+    } finally {
+      savingNote.current = false;
+    }
+  }
   const dictationLabel =
     isMac && (!dictationKey || isGlobeLikeHotkey(dictationKey))
       ? "Fn × 2"
@@ -411,8 +433,14 @@ export function UcapikaWindow() {
                 <section className="uc-history">
                   <h2>Recent dictations</h2>
                   {historyError && <p role="alert">{historyError}</p>}
-                  {!history.length && <p>Your dictated text will appear here.</p>}
-                  {history.map((row) => (
+                  {!history.length && (
+                    <p>
+                      {historyEnabled
+                        ? "Your saved dictations will appear here."
+                        : "History is off for new dictations."}
+                    </p>
+                  )}
+                  {history.slice(0, 5).map((row) => (
                     <article key={row.id} className="uc-history-row">
                       <div>
                         <time dateTime={row.timestamp}>
@@ -432,6 +460,9 @@ export function UcapikaWindow() {
                       </button>
                     </article>
                   ))}
+                  <button className="uc-button" type="button" onClick={() => setSection("History")}>
+                    Open history <ChevronRight size={14} aria-hidden="true" />
+                  </button>
                 </section>
               </>
             ) : (
@@ -455,9 +486,19 @@ export function UcapikaWindow() {
           </>
         )}
         {section === "Vocabulary" && <UcapikaDictionary />}
+        {section === "History" && (
+          <>
+            {saveNoteError && (
+              <p className="uc-error" role="alert">
+                {saveNoteError}
+              </p>
+            )}
+            <UcapikaHistory recordingEnabled={historyEnabled} onSaveAsNote={saveDictationNote} />
+          </>
+        )}
         {notesVisited && (
           <div hidden={section !== "Notes"}>
-            <UcapikaNotes />
+            <UcapikaNotes openNoteId={openNoteId} />
           </div>
         )}
         {section === "Settings" && (
