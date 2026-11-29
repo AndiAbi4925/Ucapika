@@ -246,13 +246,23 @@ export function UcapikaWindow() {
     });
     refreshPermissions();
     refreshHistory();
+    const showSettings = () => {
+      if (active) setSection("Settings");
+      void api.getPendingSettingsSection?.().catch(() => {});
+    };
+    void api
+      .getPendingSettingsSection?.()
+      .then((pending) => {
+        if (pending && active) setSection("Settings");
+      })
+      .catch(() => {});
     const permissionTimer = window.setInterval(refreshPermissions, 1500);
     const stop = [
       api.onTranscriptionAdded?.(refreshHistory),
       api.onTranscriptionUpdated?.(refreshHistory),
       api.onTranscriptionDeleted?.(refreshHistory),
       api.onTranscriptionsCleared?.(refreshHistory),
-      api.onShowSettings?.(() => setSection("Settings")),
+      api.onShowSettings?.(showSettings),
     ];
     return () => {
       active = false;
