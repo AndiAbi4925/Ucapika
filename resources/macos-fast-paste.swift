@@ -32,6 +32,18 @@ let pasteSession: (budgetMs: Int, id: String, transcript: String)? = {
     return (budgetMs, id, transcript)
 }()
 
+let guardedTargetPid: pid_t? = argument(after: "--target-pid").flatMap { Int32($0) }
+func guardedTargetIsFrontmost() -> Bool {
+    guard let pid = guardedTargetPid else { return true }
+    return pid > 0 && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid &&
+        !IsSecureEventInputEnabled()
+}
+
+if CommandLine.arguments.contains("--target-pid") &&
+   (guardedTargetPid == nil || pasteSession == nil || !guardedTargetIsFrontmost()) {
+    exit(4)
+}
+
 // From here on the caller must never paste again, whatever happens next.
 func reportPosted(typed: Bool) {
     print(typed ? "PASTE_POSTED typed" : "PASTE_POSTED")
@@ -116,7 +128,7 @@ func type(_ chunks: [[UniChar]], into pid: pid_t) -> Bool {
 
 // With a paste session the transcript comes on stdin and the pasteboard still holds
 // the user's clipboard; without one the caller has already put it on the pasteboard.
-if !copyMode,
+if !copyMode, guardedTargetPid == nil,
    let browser = NSWorkspace.shared.frontmostApplication,
    let bundleId = browser.bundleIdentifier, isTypedBrowser(bundleId),
    keyboardIsPlainLayout(),
@@ -239,7 +251,9 @@ final class TranscriptPromise: NSObject, NSPasteboardItemDataProvider {
             return "PASTE_REPLACED"
         }
         // A promise dies with this process, so leave the transcript itself.
-        item.setString(transcript, forType: .string)
+        if guardedTargetPid == nil {
+            item.setString(transcript, forType: .string)
+        }
         return "PASTE_NOT_READ"
     }
 }
@@ -260,19 +274,29 @@ guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, ke
 let promise = pasteSession.map {
     TranscriptPromise(pasteboard: .general, transcript: $0.transcript, session: $0.id)
 }
+guard guardedTargetIsFrontmost() else { exit(4) }
 if let promise = promise, !promise.write() {
     exit(1)
 }
 
 keyDown.flags = .maskCommand
 keyUp.flags = .maskCommand
-keyDown.post(tap: .cgSessionEventTap)
+if let pid = guardedTargetPid {
+    guard guardedTargetIsFrontmost() else { exit(4) }
+    keyDown.postToPid(pid)
+} else {
+    keyDown.post(tap: .cgSessionEventTap)
+}
 let postedAt = ProcessInfo.processInfo.systemUptime
 if !copyMode {
     reportPosted(typed: false)
 }
 usleep(8000)
-keyUp.post(tap: .cgSessionEventTap)
+if let pid = guardedTargetPid {
+    keyUp.postToPid(pid)
+} else {
+    keyUp.post(tap: .cgSessionEventTap)
+}
 usleep(20000)
 
 if let target = target {

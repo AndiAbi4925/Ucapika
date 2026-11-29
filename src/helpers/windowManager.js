@@ -58,6 +58,7 @@ const MEETING_NOTIFICATION_CARD_REGION = Object.freeze({
 const { centeredBounds, clampedBounds } = require("./onboardingWindowBounds");
 const { ONBOARDING_DEMO_KINDS, isOnboardingInputAllowed } = require("./onboardingInputPolicy");
 const { createHotkeyRepeatGate } = require("./hotkeyRepeatGate");
+const { watchMacDictationTarget } = require("./macosDictationTarget");
 
 // The renderer asks for a window mode per onboarding step; each one names its
 // size in ONBOARDING_WINDOW_SIZES. "restore" is handled separately.
@@ -1061,10 +1062,17 @@ class WindowManager {
       if (nextState === DICTATION_LIFECYCLE.PREPARING && !this._dictationAttempt) {
         if (this.agentWindow?.isRecording()) return false;
         this._dictationAttempt = attempt;
+        if (process.platform === "darwin") {
+          this._dictationTarget = watchMacDictationTarget(this.textEditMonitor?.resolveBinary?.());
+        }
       }
       if (this._dictationAttempt !== attempt) return false;
     }
-    if (nextState === DICTATION_LIFECYCLE.IDLE) this._dictationAttempt = null;
+    if (nextState === DICTATION_LIFECYCLE.IDLE) {
+      this._dictationAttempt = null;
+      this._dictationTarget?.close();
+      this._dictationTarget = null;
+    }
     if (nextState === this._dictationLifecycleState) return true;
 
     this._dictationLifecycleState = nextState;
@@ -1072,6 +1080,14 @@ class WindowManager {
     this.syncUserRecording();
     this.onDictationStateChanged?.();
     return true;
+  }
+
+  getDictationTarget(attempt) {
+    if (typeof attempt !== "string" || attempt !== this._dictationAttempt) return null;
+    const target = this._dictationTarget;
+    if (!target || target.delivering) return null;
+    target.delivering = true;
+    return target;
   }
 
   // The tray's listen item is a toggle over this state, like the pill's.

@@ -1,0 +1,58 @@
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const { PassThrough } = require("node:stream");
+const { test } = require("node:test");
+const { watchMacDictationTarget } = require("../../src/helpers/macosDictationTarget");
+
+function openProbe() {
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    kill() {
+      this.killed = true;
+    },
+  });
+  const target = watchMacDictationTarget(
+    { command: "text-monitor", args: [] },
+    {
+      ownerPid: 42,
+      spawnProcess(command, args) {
+        assert.equal(command, "text-monitor");
+        assert.deepEqual(args, ["--watch-dictation-target", "42"]);
+        return child;
+      },
+    }
+  );
+  return { target, child };
+}
+
+test("macOS dictation checks the same native session and declines a changed target", async () => {
+  const { target, child } = openProbe();
+  child.stdout.write("READY 765\n");
+  assert.equal(await target.ready, 765);
+  const commands = [];
+  child.stdin.on("data", (data) => {
+    commands.push(data.toString());
+    child.stdout.write(commands.length === 1 ? "VALID\n" : "UNAVAILABLE\n");
+  });
+  assert.equal(await target.verify(), true);
+  assert.equal(await target.verify(), false);
+  assert.deepEqual(commands, ["check\n", "check\n"]);
+  target.close();
+  assert.equal(child.killed, true);
+});
+
+test("invalid native replies and cancellation never approve automatic insertion", async () => {
+  const invalid = openProbe();
+  invalid.child.stdout.write("INITIAL_VALUE:legacy helper\n");
+  assert.equal(await invalid.target.ready, null);
+  assert.equal(await invalid.target.verify(), false);
+  assert.equal(invalid.child.killed, true);
+
+  const cancelled = openProbe();
+  cancelled.child.stdout.write("READY 765\n");
+  assert.equal(await cancelled.target.ready, 765);
+  const result = cancelled.target.verify();
+  cancelled.target.close();
+  assert.equal(await result, false);
+});

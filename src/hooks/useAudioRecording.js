@@ -32,6 +32,7 @@ import {
 import { canStartDictation } from "../utils/dictationReadiness";
 import { waitForVisualFrames } from "../utils/visualFrame";
 import { recordCleanupFailure } from "../stores/cleanupFailureStore";
+import { getPlatform } from "../utils/platform";
 
 // Maps a failed selection-replacement code to its `selectionEditing.*` toast
 // detail key; unlisted codes fall back to the generic "unavailable" message.
@@ -450,6 +451,7 @@ export const useAudioRecording = (toast, options = {}) => {
       settingsTarget,
       technicalDetails,
       offerTranscript = true,
+      manualDelivery = false,
     }) => {
       const errorGeneration = ++dictationErrorGenerationRef.current;
       const isCurrent = () => errorGeneration === dictationErrorGenerationRef.current;
@@ -540,7 +542,11 @@ export const useAudioRecording = (toast, options = {}) => {
         });
         return;
       }
-      const recoverableTranscript = offerTranscript ? getRecoverableTranscript(transcript) : "";
+      const recoverableTranscript = !offerTranscript
+        ? ""
+        : manualDelivery
+          ? transcript.trim()
+          : getRecoverableTranscript(transcript);
       // A retried paste can wait on held keys with no visible progress, so a
       // second click is ignored until it settles, and a paste that lands after
       // a newer pill or recording leaves that one alone.
@@ -554,18 +560,42 @@ export const useAudioRecording = (toast, options = {}) => {
           retrying = false;
         }
       };
-      const actions = [
-        {
-          label: t("common.retry"),
-          icon: "retry",
-          dismissOnClick: false,
-          onClick: onRetry ? retry : () => performStartRecording(lastStartOptionsRef.current),
-        },
-      ];
+      const actions = manualDelivery
+        ? []
+        : [
+            {
+              label: t("common.retry"),
+              icon: "retry",
+              dismissOnClick: false,
+              onClick: onRetry ? retry : () => performStartRecording(lastStartOptionsRef.current),
+            },
+          ];
 
       actions.push(...providerErrorActions({ settingsTarget, technicalDetails }, t, isCurrent));
 
       if (recoverableTranscript) {
+        if (manualDelivery) {
+          actions.push({
+            label: t("hooks.audioRecording.pastePermission.copyToClipboard"),
+            icon: "copy",
+            dismissOnClick: false,
+            feedback: {
+              successLabel: t("common.copied"),
+              failureLabel: t("hooks.audioRecording.pastePermission.copyFailed"),
+            },
+            onClick: async () => {
+              if (!isCurrent()) return false;
+              try {
+                return (
+                  (await window.electronAPI?.writeClipboard?.(recoverableTranscript))?.success ===
+                  true
+                );
+              } catch {
+                return false;
+              }
+            },
+          });
+        }
         actions.push({
           label: t("hooks.audioRecording.errorActions.viewTranscript"),
           icon: "transcript",
@@ -746,6 +776,10 @@ export const useAudioRecording = (toast, options = {}) => {
       },
       onTranscriptionComplete: async (result) => {
         if (result.success) {
+          const dictationAttempt = recordingAttemptRef.current?.id;
+          const isUcapika = window.electronAPI?.product === "ucapika";
+          const guardedMacDictation =
+            isUcapika && getPlatform() === "darwin" && !result.selectionEdit?.sessionId;
           dictationErrorGenerationRef.current += 1;
           dismissDictationError?.();
           const transcribedText = result.text?.trim();
@@ -770,7 +804,12 @@ export const useAudioRecording = (toast, options = {}) => {
           // A selection edit must replace the model's exact result. Snippet
           // expansion is a dictation convenience and can otherwise mutate a
           // legitimate replacement that happens to contain a snippet trigger.
-          if (!result.selectionEdit?.sessionId && !outlivedAccount) {
+          if (
+            !result.selectionEdit?.sessionId &&
+            !outlivedAccount &&
+            !result.requiresTextReview &&
+            result.dictationOutputMode !== "verbatim"
+          ) {
             result.text = expandSnippets(result.text, getSettings().snippets);
           }
 
@@ -957,9 +996,26 @@ export const useAudioRecording = (toast, options = {}) => {
               audioManagerRef.current.safePaste(result.text, {
                 ...(isStreaming ? { fromStreaming: true } : {}),
                 ...pasteOptions,
+                ...(result.dictationOutputMode === "verbatim" ? { raw: true } : {}),
+                ...(guardedMacDictation ? { dictationAttempt: dictationAttempt ?? "" } : {}),
               })
             );
             if (
+              guardedMacDictation &&
+              !pasteOutcome.pasted &&
+              generation === dictationErrorGenerationRef.current
+            ) {
+              window.electronAPI?.hideDictationPreview?.();
+              showDictationError({
+                title: "Dictation ready to copy",
+                description:
+                  pasteOutcome.reason === "target-changed"
+                    ? "Ucapika couldn’t verify the original cursor position."
+                    : "Ucapika couldn’t confirm that the app received the text.",
+                transcript: result.text,
+                manualDelivery: true,
+              });
+            } else if (
               pasteOutcome.reason === "accessibility-missing" &&
               generation === dictationErrorGenerationRef.current &&
               !startLockRef.current &&
@@ -1014,7 +1070,36 @@ export const useAudioRecording = (toast, options = {}) => {
           };
 
           let pasted = false;
-          if (pushForceStoppedRef.current && autoPasteEnabled && !result.assistantConversation) {
+          if (result.requiresTextReview) {
+            window.electronAPI?.hideDictationPreview?.();
+            showDictationError({
+              title: "Review the original dictation",
+              description:
+                "Cleanup changed a detail such as a number or link. The original words are ready to copy.",
+              transcript: result.text,
+              manualDelivery: true,
+            });
+          } else if (
+            isUcapika &&
+            !result.assistantConversation &&
+            (pushForceStoppedRef.current || !autoPasteEnabled)
+          ) {
+            window.electronAPI?.hideDictationPreview?.();
+            showDictationError({
+              title: result.selectionEdit?.sessionId
+                ? "Voice edit ready to copy"
+                : "Dictation ready to copy",
+              description: pushForceStoppedRef.current
+                ? "Recording reached its time limit."
+                : "Automatic insertion is off.",
+              transcript: result.text,
+              manualDelivery: true,
+            });
+          } else if (
+            pushForceStoppedRef.current &&
+            autoPasteEnabled &&
+            !result.assistantConversation
+          ) {
             // The push hit its safety ceiling while the trigger keys were still
             // down. Injecting the paste shortcut into those held modifiers is
             // what silently loses the transcript, so keep it instead. Only macOS
@@ -1036,11 +1121,23 @@ export const useAudioRecording = (toast, options = {}) => {
                 window.electronAPI?.replaceSelectedText?.(
                   result.selectionEdit.sessionId,
                   result.text,
-                  pasteOptions
+                  isUcapika
+                    ? { restoreClipboard: true, allowClipboardFallback: false }
+                    : pasteOptions
                 )
               );
               pasteSucceeded = replacement?.success === true;
-              if (replacement?.code === "modifiers_held") {
+              if (isUcapika && !pasteSucceeded) {
+                window.electronAPI?.hideDictationPreview?.();
+                const detailKey =
+                  SELECTION_EDIT_DETAIL_KEY_BY_CODE[replacement?.code] || "unavailable";
+                showDictationError({
+                  title: t("hooks.audioRecording.selectionEditing.notAppliedTitle"),
+                  description: t(`hooks.audioRecording.selectionEditing.${detailKey}`),
+                  transcript: result.text,
+                  manualDelivery: true,
+                });
+              } else if (replacement?.code === "modifiers_held") {
                 await reportHeldBackPaste(
                   "selection-edit-modifiers-held",
                   {

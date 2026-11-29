@@ -96,6 +96,74 @@ func isEditableTextElement(_ element: AXUIElement) -> Bool {
     ) == .success && settable.boolValue
 }
 
+func accessibilityValue(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
+    var value: AnyObject?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
+        return nil
+    }
+    return value
+}
+
+func accessibilityElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+    guard let value = accessibilityValue(element, attribute),
+          CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return (value as! AXUIElement)
+}
+
+func collapsedCaret(_ element: AXUIElement) -> CFIndex? {
+    guard let value = accessibilityValue(element, kAXSelectedTextRangeAttribute),
+          CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    let rangeValue = value as! AXValue
+    var range = CFRange()
+    guard AXValueGetValue(rangeValue, .cfRange, &range),
+          range.location >= 0, range.length == 0 else { return nil }
+    return range.location
+}
+
+// Hold the native references in one process so AX equality compares the
+// actual window and field. Text, window titles and URLs never leave the target.
+func watchDictationTarget(ownerPid: pid_t) {
+    let terminalBundles: Set<String> = [
+        "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable",
+        "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
+        "org.alacritty", "co.zeit.hyper", "com.panic.prompt3",
+    ]
+    guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+          let application = NSWorkspace.shared.frontmostApplication,
+          application.processIdentifier != ownerPid,
+          let bundle = application.bundleIdentifier?.lowercased(),
+          !terminalBundles.contains(bundle) else {
+        writeOutput("UNAVAILABLE")
+        return
+    }
+    let pid = application.processIdentifier
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.25)
+    guard let window = accessibilityElement(app, kAXFocusedWindowAttribute),
+          let field = accessibilityElement(app, kAXFocusedUIElementAttribute),
+          let caret = collapsedCaret(field), isEditableTextElement(field) else {
+        writeOutput("UNAVAILABLE")
+        return
+    }
+    writeOutput("READY \(pid)")
+
+    while readLine() == "check" {
+        guard !IsSecureEventInputEnabled(),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              let currentWindow = accessibilityElement(app, kAXFocusedWindowAttribute),
+              let currentField = accessibilityElement(app, kAXFocusedUIElementAttribute),
+              CFEqual(window, currentWindow), CFEqual(field, currentField),
+              collapsedCaret(currentField) == caret,
+              isEditableTextElement(currentField),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              !IsSecureEventInputEnabled() else {
+            writeOutput("UNAVAILABLE")
+            return
+        }
+        writeOutput("VALID")
+    }
+}
+
 func readCurrentValue() -> String? {
     guard let element = monitoredElement else { return nil }
     var value: AnyObject?
@@ -113,6 +181,12 @@ func observerCallback(
     if let value = readCurrentValue() {
         writeTextOutput("CHANGED", value)
     }
+}
+
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--watch-dictation-target",
+   let ownerPid = Int32(CommandLine.arguments[2]), ownerPid > 0 {
+    watchDictationTarget(ownerPid: ownerPid)
+    exit(0)
 }
 
 // Usage: macos-text-monitor <pid>

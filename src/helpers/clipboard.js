@@ -1119,6 +1119,7 @@ class ClipboardManager {
     let method = "unknown";
     const webContents = options.webContents;
     const allowClipboardFallback = options.allowClipboardFallback === true;
+    const guardedMacPaste = platform === "darwin" && Number.isInteger(options.guardedMacTargetPid);
     let originalClipboard = null;
     let originalPrimary = null;
 
@@ -1136,6 +1137,9 @@ class ClipboardManager {
       // here would let clipboard managers and Universal Clipboard pick it up.
       const fastPasteHoldsTranscript =
         platform === "darwin" && shouldRestore && !!this.resolveFastPasteBinary();
+      if (guardedMacPaste && !fastPasteHoldsTranscript) {
+        return { pasted: false, reason: "target-unavailable" };
+      }
 
       // Apps paste the clipboard; terminals given Shift+Insert (niri always sends it)
       // paste the primary selection.
@@ -1163,6 +1167,7 @@ class ClipboardManager {
         if (options.isCancelled?.()) throw pasteCancelledError();
 
         if (!hasPermissions) {
+          if (guardedMacPaste) return { pasted: false, reason: "target-unavailable" };
           if (fastPasteHoldsTranscript) clipboard.writeText(text);
           this.safeLog("⚠️ No accessibility permissions - text copied to clipboard only");
           if (allowClipboardFallback) {
@@ -1189,6 +1194,7 @@ class ClipboardManager {
           });
           method = pasteResult?.method || method;
         } catch (firstError) {
+          if (guardedMacPaste) throw firstError;
           if (firstError?.code === "PASTE_TARGET_CHANGED") throw firstError;
           if (firstError?.code === "PASTE_CANCELLED" || options.isCancelled?.()) {
             throw pasteCancelledError();
@@ -1299,6 +1305,11 @@ class ClipboardManager {
     // Only a restore needs to know when the target read the transcript.
     const session =
       useFastPaste && originalClipboard != null && typeof text === "string" ? randomUUID() : null;
+    const guarded = Number.isInteger(options.guardedMacTargetPid);
+    const nativeArgs = session
+      ? ["--await-read", String(PASTE_READ_BUDGET_MS), "--session", session]
+      : [];
+    if (guarded) nativeArgs.push("--target-pid", String(options.guardedMacTargetPid));
 
     return new Promise((resolve, reject) => {
       setTimeout(async () => {
@@ -1309,10 +1320,7 @@ class ClipboardManager {
           return reject(error);
         }
         const pasteProcess = useFastPaste
-          ? spawn(
-              fastPasteBinary,
-              session ? ["--await-read", String(PASTE_READ_BUDGET_MS), "--session", session] : []
-            )
+          ? spawn(fastPasteBinary, nativeArgs)
           : spawn("osascript", [
               "-e",
               'tell application "System Events" to key code 9 using command down',
@@ -1327,7 +1335,20 @@ class ClipboardManager {
         let settleRead = null;
         // Before that, a failed binary leaves the transcript for the fallback or the user.
         const keepTranscript = () => {
-          if (session && !options.isCancelled?.()) clipboard.writeText(text);
+          if (session && !guarded && !options.isCancelled?.()) clipboard.writeText(text);
+        };
+        const declineGuardedPaste = (reason) => {
+          resolve({
+            pasted: false,
+            reason,
+            restoreComplete: this._restoreClipboardAfterDelay(originalClipboard, {
+              delayMs: 0,
+              restore: () => {
+                if (session && this._holdsPasteSession(session))
+                  this._restoreClipboard(originalClipboard);
+              },
+            }),
+          });
         };
 
         if (session) {
@@ -1346,6 +1367,11 @@ class ClipboardManager {
           });
           resolve({
             method,
+            ...(guarded
+              ? {
+                  deliveryConfirmed: read.then((verdict) => /^PASTE_READ \d+$/.test(verdict ?? "")),
+                }
+              : {}),
             restoreComplete: read.then((verdict) => {
               debugLogger.debug(
                 "Fast paste finished",
@@ -1391,6 +1417,8 @@ class ClipboardManager {
             } else {
               resolve({ restoreComplete: Promise.resolve() });
             }
+          } else if (guarded) {
+            declineGuardedPaste(code === 4 ? "target-changed" : "target-unavailable");
           } else if (useFastPaste && code === 3) {
             keepTranscript();
             this.safeLog("CGEvent paste could not resolve the active keyboard layout", {
@@ -1430,7 +1458,9 @@ class ClipboardManager {
             return;
           }
           if (options.isCancelled?.()) return reject(pasteCancelledError());
-          if (useFastPaste) {
+          if (guarded) {
+            declineGuardedPaste("target-unavailable");
+          } else if (useFastPaste) {
             keepTranscript();
             this.safeLog("CGEvent paste error, falling back to osascript");
             this.fastPasteChecked = true;
@@ -1449,6 +1479,10 @@ class ClipboardManager {
             pasteProcess.removeAllListeners();
             if (settleRead) {
               settleRead(null);
+              return;
+            }
+            if (guarded) {
+              declineGuardedPaste("target-unavailable");
               return;
             }
             keepTranscript();

@@ -4943,9 +4943,49 @@ class IPCHandlers {
       }
 
       // A raw paste lands exactly as given: no smart space, and no AutoLearn watching edits.
-      const { raw, ...pasteOptions } = options ?? {};
+      const { raw, dictationAttempt, ...pasteOptions } = options ?? {};
 
       const mainWindow = this.windowManager?.mainWindow;
+      if (
+        process.platform === "darwin" &&
+        isFromWindow(event, mainWindow) &&
+        typeof dictationAttempt === "string"
+      ) {
+        const target = this.windowManager.getDictationTarget(dictationAttempt);
+        const pid = await target?.ready;
+        const valid = async () =>
+          !mainWindow.isDestroyed() &&
+          !mainWindow.isFocused() &&
+          (await target.verify()) &&
+          !mainWindow.isDestroyed() &&
+          !mainWindow.isFocused();
+        if (!pid || !(await valid())) {
+          return { success: true, pasted: false, reason: "target-changed" };
+        }
+        try {
+          const delivery = await this.clipboardManager.pasteText(
+            raw === true ? text : applySmartSpacing(text),
+            {
+              restoreClipboard: true,
+              silentAccessibilityCheck: true,
+              fromStreaming: pasteOptions.fromStreaming === true,
+              guardedMacTargetPid: pid,
+              validateTarget: valid,
+            }
+          );
+          if (delivery.pasted === false) {
+            return { success: true, pasted: false, reason: delivery.reason };
+          }
+          const confirmed = await delivery.deliveryConfirmed;
+          return confirmed
+            ? { success: true, pasted: true }
+            : { success: true, pasted: false, reason: "paste-unconfirmed" };
+        } catch {
+          return { success: true, pasted: false, reason: "paste-unconfirmed" };
+        } finally {
+          target.close();
+        }
+      }
       const targetPid = this.textEditMonitor?.lastTargetPid || null;
 
       // Activating the target by PID is more reliable than hide()'s implicit
