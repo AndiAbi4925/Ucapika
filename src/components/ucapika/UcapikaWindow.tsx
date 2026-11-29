@@ -160,6 +160,8 @@ export function UcapikaWindow() {
   const [permissionError, setPermissionError] = useState("");
   const model = useSettingsStore((state) => state.whisperModel);
   const language = useSettingsStore((state) => state.preferredLanguage);
+  const outputMode = useSettingsStore((state) => state.ucapikaDictationOutputMode);
+  const bilingual = useSettingsStore((state) => state.ucapikaBilingual);
   const selectedMic = useSettingsStore((state) => state.selectedMicDeviceId);
   const cleanupEnabled = useSettingsStore((state) => state.useCleanupModel);
   const cloudFallbackEnabled = useSettingsStore((state) => state.allowOpenAIFallback);
@@ -577,10 +579,32 @@ export function UcapikaWindow() {
             </div>
             {modelCards}
             <SpeechFallbackSettings />
-            <Card title="Cleanup style" detail="Applies when the writing model is enabled.">
+            <Card title="Dictation output">
+              <label className="uc-field">
+                Output mode
+                <select
+                  value={outputMode}
+                  onChange={(event) =>
+                    useSettingsStore
+                      .getState()
+                      .setUcapikaDictationOutputMode(
+                        event.target.value === "verbatim" ? "verbatim" : "clean"
+                      )
+                  }
+                >
+                  <option value="clean">Clean</option>
+                  <option value="verbatim">Verbatim</option>
+                </select>
+              </label>
+              <p>
+                {outputMode === "verbatim"
+                  ? "Use the speech recognizer’s original output."
+                  : "Tidy punctuation and casing. Enable the local writing model for fuller cleanup."}
+              </p>
               <label className="uc-field">
                 Tone
                 <select
+                  disabled={outputMode === "verbatim" || !cleanupEnabled}
                   value={toneEnabled ? tone : "neutral"}
                   onChange={(event) => {
                     const state = useSettingsStore.getState();
@@ -599,7 +623,7 @@ export function UcapikaWindow() {
             </Card>
             <Card title="Dictation language">
               <label className="uc-field">
-                Language
+                {bilingual ? "Primary language for formatting" : "Language"}
                 <select
                   value={language}
                   onChange={(event) =>
@@ -614,6 +638,16 @@ export function UcapikaWindow() {
                   <option value="ja">Japanese</option>
                   <option value="zh">Chinese</option>
                 </select>
+              </label>
+              <label className="uc-check">
+                <input
+                  type="checkbox"
+                  checked={bilingual}
+                  onChange={(event) =>
+                    useSettingsStore.getState().setUcapikaBilingual(event.target.checked)
+                  }
+                />
+                Allow English and Indonesian in one dictation
               </label>
             </Card>
             {permissions}

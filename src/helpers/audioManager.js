@@ -7,6 +7,7 @@ import {
 } from "../services/ai/chatRequestBody";
 import logger from "../utils/logger";
 import { assertValidCleanupOutput } from "../utils/cleanupOutput";
+import { hasUcapikaCleanupIntegrityRisk } from "../utils/ucapikaCleanupIntegrity";
 import { isAzureOpenAIEndpoint } from "../utils/urlUtils";
 import { withSessionRefresh } from "../lib/auth";
 import { getBaseLanguageCode, getLanguageLabel } from "../utils/languageSupport";
@@ -138,7 +139,13 @@ import {
 } from "./dictationAgentInference";
 import { providerSupportsImages } from "../services/ai/inferenceProviders";
 import { resolveDictationTranslationInference } from "./dictationTranslationInference";
-import { resolvePrompt, appendScreenContextSuffix } from "../config/prompts";
+import {
+  resolvePrompt,
+  appendScreenContextSuffix,
+  getCleanupSystemPrompt,
+  wrapCleanupTranscript,
+} from "../config/prompts";
+import { isUcapikaDesktop } from "../config/ucapikaPreferences";
 import { resolveDictationToneStyle } from "../config/toneStyle";
 import { selectionEditToneSentence } from "../config/prompts/toneStyle";
 import { syncService } from "../services/SyncService.js";
@@ -1092,6 +1099,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     this.pendingSelectionEdit = null;
     this.pendingAssistantConversation = null;
     this.pendingCleanupFailure = null;
+    this.pendingCleanupReview = false;
     // No recording must ever see a stale capture (e.g. left over from a
     // cancelled voice-agent recording, even after the setting was turned
     // off). A live voice-agent start re-captures right after this call.
@@ -1113,7 +1121,29 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     if (this.translationRequested) {
       return settings.translationSourceLanguage || "auto";
     }
+    const take = this.getUcapikaTakePreferences(settings);
+    if (take) return take.bilingual ? "auto" : take.primaryLanguage;
     return settings.preferredLanguage;
+  }
+
+  captureUcapikaTakePreferences(settings = getSettings()) {
+    if (!isUcapikaDesktop()) return null;
+    return {
+      outputMode: settings.ucapikaDictationOutputMode,
+      bilingual: settings.ucapikaBilingual,
+      primaryLanguage: settings.preferredLanguage,
+      useCleanupModel: settings.useCleanupModel,
+    };
+  }
+
+  getUcapikaTakePreferences(settings) {
+    return this._ucapikaTakePreferences ?? this.captureUcapikaTakePreferences(settings);
+  }
+
+  isUcapikaVerbatim(take = this.getUcapikaTakePreferences()) {
+    return (
+      !this.voiceAgentRequested && !this.translationRequested && take?.outputMode === "verbatim"
+    );
   }
 
   // Kicked off at voice-agent recording start (so the screenshot reflects the
@@ -1593,7 +1623,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     return stream;
   }
 
-  async startRecording(forceDefaultMic = false) {
+  async startRecording(
+    forceDefaultMic = false,
+    takePreferences = this.captureUcapikaTakePreferences()
+  ) {
     let prepared = null;
     let preparedAdopted = false;
     let freshTap = null;
@@ -1613,6 +1646,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         return false;
       }
 
+      this._ucapikaTakePreferences = takePreferences;
+      this.pendingCleanupReview = false;
       const activationGeneration = this._activationCaptureGeneration ?? 0;
       if (
         !(await this._beginActivationCapture()) ||
@@ -1757,7 +1792,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
             : localTranscriptionProvider === "cohere"
               ? cohereModel
               : whisperModel;
-          const language = getBaseLanguageCode(getSettings().preferredLanguage);
+          const language = getBaseLanguageCode(this.getEffectiveSttLanguage(getSettings()));
           window.electronAPI?.startDictationPreview?.({
             provider: localTranscriptionProvider,
             model,
@@ -1786,7 +1821,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         // Pinned mic is gone (Chromium rotates IDs / device unplugged). Retry once on the default mic. See #900.
         logger.warn("Pinned microphone unavailable, retrying on default mic", {}, "audio");
         this.cachedMicDeviceId = null;
-        return this.startRecording(true);
+        return this.startRecording(true, takePreferences);
       }
 
       let errorTitle = "Recording Error";
@@ -3056,16 +3091,24 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   // Consume the directives banked during reasoning so that exactly one
   // transcription result — batch or streaming — carries them.
   _takePendingResultExtras() {
+    const take = this.getUcapikaTakePreferences();
     const extras = {
       ...(this.pendingAssistantConversation
         ? { assistantConversation: this.pendingAssistantConversation }
         : {}),
       ...(this.pendingSelectionEdit ? { selectionEdit: this.pendingSelectionEdit } : {}),
       ...(this.pendingCleanupFailure ? { cleanupFailure: this.pendingCleanupFailure } : {}),
+      ...(take && !this.voiceAgentRequested && !this.translationRequested
+        ? { dictationOutputMode: take.outputMode }
+        : {}),
+      ...(this.pendingCleanupReview
+        ? { requiresTextReview: true, reviewReason: "cleanup-integrity" }
+        : {}),
     };
     this.pendingAssistantConversation = null;
     this.pendingSelectionEdit = null;
     this.pendingCleanupFailure = null;
+    this.pendingCleanupReview = false;
     return extras;
   }
 
@@ -3267,12 +3310,11 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     });
   }
 
-  async isReasoningAvailable() {
+  async isReasoningAvailable(s = getSettings()) {
     if (typeof window === "undefined") {
       return false;
     }
 
-    const s = getSettings();
     const useReasoning =
       !!s.useCleanupModel || dictationAgentReachable(s) || translationChainReachable(s);
     const now = Date.now();
@@ -3465,7 +3507,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   async processTranscription(text, source, wasCancelled = neverCancelled) {
     try {
       const result = await this.processTranscriptionCore(text, source, wasCancelled);
-      if (wasCancelled()) return result;
+      if (wasCancelled() || this.pendingCleanupReview || this.isUcapikaVerbatim()) return result;
       return this.finalizeChineseScript(result);
     } catch (error) {
       attachTranscript(error, text);
@@ -3483,7 +3525,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       });
       return normalizedText;
     }
-    if (wasCancelled()) return normalizedText;
+    const currentSettings = getSettings();
+    const take = this.getUcapikaTakePreferences(currentSettings);
+    if (wasCancelled() || this.isUcapikaVerbatim(take)) return normalizedText;
 
     logger.logReasoning("TRANSCRIPTION_RECEIVED", {
       source,
@@ -3494,7 +3538,13 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
     const cleanupModel = getEffectiveCleanupModel();
     const isCloud = isCloudCleanupMode();
-    const settings = getSettings();
+    const settings = take
+      ? {
+          ...currentSettings,
+          useCleanupModel: take.useCleanupModel,
+          preferredLanguage: take.bilingual ? "auto" : take.primaryLanguage,
+        }
+      : currentSettings;
     const cleanupProvider = settings.cleanupProvider || "auto";
     const cleanupReachable = !!settings.useCleanupModel && (!!cleanupModel || isCloud);
     const agentReachable = dictationAgentReachable(settings);
@@ -3527,7 +3577,9 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     }
 
     const useReasoning =
-      this.voiceAgentRequested || blockedAgentCommand || (await this.isReasoningAvailable());
+      this.voiceAgentRequested ||
+      blockedAgentCommand ||
+      (await this.isReasoningAvailable(settings));
     if (wasCancelled()) return normalizedText;
 
     logger.logReasoning("REASONING_CHECK", {
@@ -3588,6 +3640,26 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           route.kind === "cleanup"
             ? { ...route.config, toneStyle: await this.consumeToneStyle() }
             : route.config;
+        if (wasCancelled()) return normalizedText;
+        const validateUcapikaCleanup = route.kind === "cleanup" && !!take;
+        if (validateUcapikaCleanup) {
+          const languageHint =
+            take.bilingual && take.primaryLanguage !== "auto"
+              ? ` Use ${getLanguageLabel(take.primaryLanguage)} conventions for ambiguous punctuation.`
+              : "";
+          reasoningConfig.systemPrompt =
+            getCleanupSystemPrompt(
+              agentName,
+              getLlmDictionaryWords(settings, { includeTriggers: true }),
+              undefined,
+              settings.uiLanguage,
+              reasoningConfig.toneStyle
+            ) +
+            "\n\nPreserve every language spoken, including Indonesian and English in the same sentence. " +
+            "Never translate. Preserve names, quantities, dates, URLs, conditions, negation and uncertainty. " +
+            "Remove a superseded value only when the speaker explicitly corrected it." +
+            languageHint;
+        }
 
         logger.logReasoning("SENDING_TO_REASONING", {
           preparedTextLength: normalizedText.length,
@@ -3610,11 +3682,26 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
                 wasCancelled
               )
             : await this.processWithReasoningModel(
-                normalizedText,
+                validateUcapikaCleanup ? wrapCleanupTranscript(normalizedText) : normalizedText,
                 targetModel,
                 agentName,
                 reasoningConfig
               );
+        if (wasCancelled()) return normalizedText;
+        if (validateUcapikaCleanup) {
+          if (
+            !hasTextContent(result) ||
+            hasUcapikaCleanupIntegrityRisk(
+              normalizedText,
+              result,
+              getEffectiveDictionaryWords(settings)
+            )
+          ) {
+            this.pendingCleanupReview = true;
+            return normalizedText;
+          }
+          assertValidCleanupOutput(normalizedText, result);
+        }
 
         logger.logReasoning("REASONING_SUCCESS", {
           resultLength: result.length,
@@ -3633,7 +3720,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
           fallbackToCleanup: true,
         });
         logger.warn("Reasoning failed", { source, error: error.message }, "notes");
-        if (route?.kind === "cleanup") this.pendingCleanupFailure = cleanupFailureFromError(error);
+        if (route?.kind === "cleanup") {
+          if (take && error.code === "CLEANUP_OUTPUT_INVALID") this.pendingCleanupReview = true;
+          else this.pendingCleanupFailure = cleanupFailureFromError(error);
+        }
         if (route?.kind === "agent") this._notifyAgentReasoningFailed();
       }
     }
@@ -5405,7 +5495,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     return route === "language_unsupported" ? route : undefined;
   }
 
-  async startStreamingRecording(forceDefaultMic = false) {
+  async startStreamingRecording(
+    forceDefaultMic = false,
+    takePreferences = this.captureUcapikaTakePreferences()
+  ) {
     let acquiredStream = null;
     let usedPreparedCapture = false;
     let sessionId = null;
@@ -5428,6 +5521,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       }
 
       this.stopRequestedDuringStreamingStart = false;
+      this._ucapikaTakePreferences = takePreferences;
+      this.pendingCleanupReview = false;
       const activationGeneration = this._activationCaptureGeneration ?? 0;
       if (
         !(await this._beginActivationCapture()) ||
@@ -5707,7 +5802,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         await this.cleanupStreaming();
         this.onStateChange?.({ isRecording: false, isProcessing: false, isStreaming: false });
         logger.debug("Streaming unavailable, falling back to regular recording", {}, "streaming");
-        return this.startRecording();
+        return this.startRecording(false, takePreferences);
       }
 
       if (!this._streamingFailoverReason) heldFrames?.forEach((frame) => provider.send(frame));
@@ -5766,7 +5861,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         this.isRecording = false;
         this.recordingStartTime = null;
         this.onStateChange?.({ isRecording: false, isProcessing: false, isStreaming: false });
-        return this.startStreamingRecording(true);
+        return this.startStreamingRecording(true, takePreferences);
       }
 
       logger.error(
@@ -5891,6 +5986,7 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     this.pendingSelectionEdit = null;
     this.pendingAssistantConversation = null;
     this.pendingCleanupFailure = null;
+    this.pendingCleanupReview = false;
     this.screenContextPromise = null;
     this.toneStylePromise = null;
     this.selectionCapturePromise = null;
@@ -6716,8 +6812,10 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
   shouldShowPreviewCleanupState() {
     const settings = getSettings();
+    const take = this.getUcapikaTakePreferences(settings);
+    if (this.isUcapikaVerbatim(take)) return false;
     return (
-      !!settings.useCleanupModel ||
+      !!(take?.useCleanupModel ?? settings.useCleanupModel) ||
       !!settings.useDictationAgent ||
       (this.translationRequested && !!settings.useDictationTranslation)
     );

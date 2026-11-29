@@ -10,7 +10,9 @@ import { API_ENDPOINTS } from "../config/constants";
 import {
   initializeUcapikaPreferences,
   isUcapikaDesktop,
+  normalizeUcapikaDictationOutputMode,
   UCAPIKA_DICTATION_ROUTES,
+  type UcapikaDictationOutputMode,
 } from "../config/ucapikaPreferences";
 import i18n, { normalizeUiLanguage } from "../i18n";
 import { readStoredAccountScopeUserId } from "../lib/authAccountScope";
@@ -555,6 +557,7 @@ const BOOLEAN_SETTINGS = new Set([
   "saveDiscardedTranscriptions",
   "noteFilesEnabled",
   "showTranscriptionPreview",
+  "ucapikaBilingual",
   "cleanupDisableThinking",
   "dictationAgentDisableThinking",
   "dictationAgentVisionDisableThinking",
@@ -1192,6 +1195,8 @@ export interface SettingsState
   whisperVadSamplesOverlap: number;
   panelStartPosition: "bottom-right" | "center" | "bottom-left";
   showTranscriptionPreview: boolean;
+  ucapikaDictationOutputMode: UcapikaDictationOutputMode;
+  ucapikaBilingual: boolean;
   autoPasteEnabled: boolean;
   keepTranscriptionInClipboard: boolean;
   noteFilesEnabled: boolean;
@@ -1388,6 +1393,8 @@ export interface SettingsState
   setAllowLocalFallback: (value: boolean) => void;
   setFallbackWhisperModel: (value: string) => void;
   setPreferredLanguage: (value: string) => void;
+  setUcapikaDictationOutputMode: (value: UcapikaDictationOutputMode) => void;
+  setUcapikaBilingual: (value: boolean) => void;
   setChineseScriptPreference: (value: ChineseScriptPreference) => void;
   setCloudTranscriptionProvider: (value: string) => void;
   setCloudTranscriptionModel: (value: string) => void;
@@ -2001,6 +2008,10 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     return "bottom-right" as const;
   })(),
   showTranscriptionPreview: readBoolean("showTranscriptionPreview", false),
+  ucapikaDictationOutputMode: normalizeUcapikaDictationOutputMode(
+    readString("ucapikaDictationOutputMode", "clean")
+  ),
+  ucapikaBilingual: readBoolean("ucapikaBilingual", false),
   autoPasteEnabled: readBoolean("autoPasteEnabled", true),
   keepTranscriptionInClipboard: readBoolean("keepTranscriptionInClipboard", false),
   noteFilesEnabled: readBoolean("noteFilesEnabled", false),
@@ -2334,6 +2345,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setAllowLocalFallback: createBooleanSetter("allowLocalFallback"),
   setFallbackWhisperModel: createStringSetter("fallbackWhisperModel"),
   setPreferredLanguage: createStringSetter("preferredLanguage"),
+  setUcapikaDictationOutputMode: (value) =>
+    setStringSetting("ucapikaDictationOutputMode", normalizeUcapikaDictationOutputMode(value)),
+  setUcapikaBilingual: createBooleanSetter("ucapikaBilingual"),
   setChineseScriptPreference: (value: ChineseScriptPreference) =>
     createStringSetter("chineseScriptPreference")(normalizeChineseScriptPreference(value)),
   setCloudTranscriptionProvider: createStringSetter("cloudTranscriptionProvider"),
@@ -4613,6 +4627,8 @@ export async function initializeSettings(): Promise<void> {
       value = normalizeEmailDraftTarget(newValue);
     } else if (key === "toneStyles") {
       value = normalizeToneStyles(newValue);
+    } else if (key === "ucapikaDictationOutputMode") {
+      value = normalizeUcapikaDictationOutputMode(newValue);
     } else {
       value = newValue;
     }

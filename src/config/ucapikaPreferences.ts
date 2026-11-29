@@ -4,6 +4,12 @@ export function isUcapikaDesktop(): boolean {
   return typeof window !== "undefined" && window.electronAPI?.product === "ucapika";
 }
 
+export type UcapikaDictationOutputMode = "clean" | "verbatim";
+
+export function normalizeUcapikaDictationOutputMode(value: unknown): UcapikaDictationOutputMode {
+  return value === "verbatim" ? "verbatim" : "clean";
+}
+
 export const UCAPIKA_DICTATION_ROUTES = {
   useLocalWhisper: true,
   transcriptionMode: "local",
