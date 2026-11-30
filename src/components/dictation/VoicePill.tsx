@@ -20,6 +20,7 @@ interface VoicePillProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"
   collapseToLogo?: boolean;
   waveformVisible?: boolean;
   waveformOnlyWhileRecording?: boolean;
+  secondsRemaining?: number | null;
   integratedWithPanel?: boolean;
   /** The cancel button's liquid skin owns the fused surface; go headless. */
   liquidFused?: boolean;
@@ -63,6 +64,7 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
     collapseToLogo = false,
     waveformVisible = true,
     waveformOnlyWhileRecording = false,
+    secondsRemaining = null,
     integratedWithPanel = false,
     liquidFused = false,
     agentMode = false,
@@ -76,6 +78,7 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
   ref
 ) {
   const isRecording = state === "recording";
+  const showCountdown = isRecording && secondsRemaining !== null;
   const isProcessing = state === "processing";
   const isThinking = state === "thinking";
   const isUnavailable = state === "unavailable";
@@ -199,12 +202,22 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
         </div>
         <PillWaveform
           getLevel={getAudioLevel}
-          active={isRecording}
+          active={isRecording && !showCountdown}
           className={cn(
             "absolute inset-0 transition-opacity duration-200 ease-out",
-            showCompactPill && waveformVisible && isRecording ? "opacity-100" : "opacity-0"
+            showCompactPill && waveformVisible && isRecording && !showCountdown
+              ? "opacity-100"
+              : "opacity-0"
           )}
         />
+        {showCountdown && (
+          <span
+            className="voice-pill-countdown"
+            aria-label={`${secondsRemaining} seconds left to record`}
+          >
+            0:{String(secondsRemaining).padStart(2, "0")}
+          </span>
+        )}
       </div>
 
       {isUnavailable && (

@@ -329,6 +329,33 @@ test("compact macOS onboarding shows the native traffic lights", () => {
   }
 });
 
+test("the dictation timer warns and stops only the current active take", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const manager = new WindowManager();
+  const messages = [];
+  manager.mainWindow = {
+    isDestroyed: () => false,
+    webContents: { send: (channel, payload) => messages.push({ channel, payload }) },
+  };
+  manager.setDictationLifecycleState("preparing", "previous");
+  manager.setDictationLifecycleState("recording", "previous");
+  t.mock.timers.tick(30_000);
+  manager.setDictationLifecycleState("idle", "previous");
+  t.mock.timers.tick(300_000);
+  assert.deepEqual(messages, []);
+
+  const deadline = Date.now() + 300_000;
+  manager.setDictationLifecycleState("preparing", "current");
+  manager.setDictationLifecycleState("recording", "current");
+  t.mock.timers.tick(285_000);
+  assert.deepEqual(messages, [{ channel: "dictation-limit-warning", payload: { deadline } }]);
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(messages.slice(1), [
+    { channel: "dictation-force-stopped", payload: { reason: "timeout" } },
+    { channel: "stop-dictation", payload: undefined },
+  ]);
+});
+
 for (const platform of ["linux", "win32"]) {
   test(`${platform} starts native listeners after registration without a fixed delay`, async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });

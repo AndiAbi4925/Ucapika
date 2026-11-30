@@ -186,6 +186,7 @@ export default function App() {
   });
   const {
     isRecording,
+    secondsRemaining,
     isProcessing,
     isAssistantVoice,
     isPreparing,
@@ -533,6 +534,7 @@ export default function App() {
               collapseToLogo={listeningEntrance.collapseToLogo}
               waveformVisible={listeningEntrance.waveformVisible}
               waveformOnlyWhileRecording={panelMounted}
+              secondsRemaining={secondsRemaining}
               integratedWithPanel={liveTranscript.open}
               liquidFused={cancelSkinActive}
               showExpandChevron={canReopenLiveTranscript && isHovered}

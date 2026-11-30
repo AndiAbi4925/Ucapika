@@ -35,6 +35,8 @@ const {
 const { DEV_SERVER_PORT } = DevServerManager;
 const DRAG_MOVE_TOLERANCE_PX = 2;
 const ERR_ABORTED = -3;
+const DICTATION_TIME_LIMIT_MS = 5 * 60_000;
+const DICTATION_LIMIT_WARNING_MS = 15_000;
 const {
   MAIN_WINDOW_CONFIG,
   CONTROL_PANEL_CONFIG,
@@ -126,6 +128,7 @@ class WindowManager {
     this._activeHorizontalDirection = null;
     this._isDictatingToggle = false;
     this._dictationLifecycleState = DICTATION_LIFECYCLE.IDLE;
+    this._dictationLimitTimers = [];
     this._dictationAttempt = null;
     this._pendingMeetingNoteNavigation = null;
     this._pendingNoteNavigation = null;
@@ -774,7 +777,6 @@ class WindowManager {
     }
 
     const MIN_HOLD_DURATION_MS = 150;
-    const MAX_PUSH_DURATION_MS = 300000; // 5 minutes max recording
     const downTime = Date.now();
 
     const targetPidPromise = this.textEditMonitor?.captureTargetPid?.();
@@ -786,7 +788,7 @@ class WindowManager {
         debugLogger.warn("Compound PTT safety timeout", undefined, "ptt");
         this.forceStopMacCompoundPush("timeout");
       }
-    }, MAX_PUSH_DURATION_MS);
+    }, DICTATION_TIME_LIMIT_MS);
 
     this.macCompoundPushState = {
       active: true,
@@ -917,7 +919,6 @@ class WindowManager {
     }
 
     const MIN_HOLD_DURATION_MS = 150;
-    const MAX_PUSH_DURATION_MS = 300000;
     const downTime = Date.now();
 
     this.showDictationPanel({ reposition: true });
@@ -927,7 +928,7 @@ class WindowManager {
       if (!this.winPushState || this.winPushState.downTime !== downTime) return;
       debugLogger.warn("Native PTT safety timeout", undefined, "ptt");
       this.handleWindowsPushKeyUp(undefined, { reason: "timeout" });
-    }, MAX_PUSH_DURATION_MS);
+    }, DICTATION_TIME_LIMIT_MS);
 
     this.winPushState = {
       active: true,
@@ -1078,9 +1079,36 @@ class WindowManager {
 
     this._dictationLifecycleState = nextState;
     this._isDictatingToggle = isDictationRecording(nextState);
+    this._updateDictationTimeLimit(nextState);
     this.syncUserRecording();
     this.onDictationStateChanged?.();
     return true;
+  }
+
+  _updateDictationTimeLimit(state) {
+    if (state === DICTATION_LIFECYCLE.IDLE || state === DICTATION_LIFECYCLE.PROCESSING) {
+      this._dictationLimitTimers.forEach(clearTimeout);
+      this._dictationLimitTimers = [];
+      return;
+    }
+    const attempt = this._dictationAttempt;
+    if (!attempt || !isDictationRecording(state) || this._dictationLimitTimers.length) return;
+
+    const deadline = Date.now() + DICTATION_TIME_LIMIT_MS;
+    const canSend = () =>
+      this._dictationAttempt === attempt && this.mainWindow && !this.mainWindow.isDestroyed();
+    this._dictationLimitTimers = [
+      setTimeout(() => {
+        if (canSend()) this.mainWindow.webContents.send("dictation-limit-warning", { deadline });
+      }, DICTATION_TIME_LIMIT_MS - DICTATION_LIMIT_WARNING_MS),
+      setTimeout(() => {
+        if (!canSend()) return;
+        this._notifyPushForceStopped("timeout");
+        // End the take even if the user is changing a shortcut in Settings.
+        this.mainWindow.webContents.send("stop-dictation");
+      }, DICTATION_TIME_LIMIT_MS),
+    ];
+    this._dictationLimitTimers.forEach((timer) => timer.unref?.());
   }
 
   getDictationTarget(attempt) {

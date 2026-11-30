@@ -54,6 +54,8 @@ const DEMO_AUDIO_LEVEL_INTERVAL_MS = 80;
 export const useAudioRecording = (toast, options = {}) => {
   const { t } = useTranslation();
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingDeadline, setRecordingDeadline] = useState(null);
+  const [secondsRemaining, setSecondsRemaining] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   // The audio manager settles processing before the transcript is pasted; the
   // hook keeps the pill in processing until the paste attempt has settled (a
@@ -1484,6 +1486,29 @@ export const useAudioRecording = (toast, options = {}) => {
     return () => clearInterval(interval);
   }, [getAudioLevel, isRecording]);
 
+  useEffect(
+    () =>
+      window.electronAPI?.onDictationLimitWarning?.(({ deadline }) => {
+        if (audioManagerRef.current?.getState().isRecording && Number.isFinite(deadline)) {
+          setRecordingDeadline(deadline);
+        }
+      }),
+    []
+  );
+
+  useEffect(() => {
+    if (!isRecording || recordingDeadline === null) {
+      if (!isRecording) setRecordingDeadline(null);
+      setSecondsRemaining(null);
+      return;
+    }
+    const tick = () =>
+      setSecondsRemaining(Math.max(0, Math.ceil((recordingDeadline - Date.now()) / 1000)));
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [isRecording, recordingDeadline]);
+
   const toggleListening = async ({
     voiceAgentRequested = false,
     translationRequested = false,
@@ -1497,6 +1522,7 @@ export const useAudioRecording = (toast, options = {}) => {
 
   return {
     isRecording,
+    secondsRemaining: isRecording ? secondsRemaining : null,
     // A paste still waiting when the next recording starts must not paint that
     // recording's pill as processing.
     isProcessing: isProcessing || (isPasting && !isRecording),

@@ -492,3 +492,14 @@
 .voice-pill-control[data-ucapika-state="recording"] .voice-pill-waveform {
   color: var(--uc-lime);
 }
+
+.voice-pill-countdown {
+  align-items: center;
+  color: var(--uc-tint);
+  display: flex;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 100%;
+  justify-content: center;
+}

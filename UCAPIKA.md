@@ -20,6 +20,8 @@ An ad-hoc signed update can leave an old device-control entry enabled in System 
 
 Focus a text field before dictating. For editing, select editable text in the target app, press the edit shortcut, speak your instruction, then use the same shortcut to apply it. Use the target app’s standard Undo command to revert a replacement. The **Shortcuts** card in Settings captures a new combination and reports conflicts. If macOS also starts its own dictation on double-Fn, change **System Settings → Keyboard → Press Fn key to → Do Nothing**. [Apple Keyboard settings](https://support.apple.com/en-mt/guide/mac-help/kbdm162/27/mac/27)
 
+The recording pill counts down during the last 15 seconds of a five-minute dictation. If the limit stops the recording, review or copy the result from the popup.
+
 ## Build from source
 
 Use Node.js 24 and the native platform toolchain. On macOS install Xcode Command Line Tools and `pkg-config` (for example, `brew install pkgconf`). On Windows run the FFmpeg preparation script in an MSYS2 UCRT64 shell with GCC, curl, tar, make, and `mingw-w64-ucrt-x86_64-pkgconf`. Run packaging in a regular Windows shell with the MSVC build environment for native helpers.
