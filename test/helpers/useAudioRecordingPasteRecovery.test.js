@@ -380,6 +380,33 @@ test("guarded Mac dictation distinguishes missing Accessibility from a changed c
   );
 });
 
+test("a partial Ucapika transcript waits for review or copy even with automatic insertion enabled", async (t) => {
+  const h = await mount(t);
+  h.api.product = "ucapika";
+  h.settings.setState({ autoPasteEnabled: true });
+  h.manager.safePaste = async () => assert.fail("partial output must never be inserted");
+  await React.act(async () =>
+    h.manager.callbacks.onTranscriptionComplete({
+      success: true,
+      text: finalText,
+      warning: "salvaged-recording",
+    })
+  );
+  const card = h.toasts.at(-1);
+  assert.equal(card.title, "Review partial dictation");
+  assert.equal(card.duration, 0);
+  assert.equal(card.dismissible, true);
+  assert.deepEqual(
+    card.actions.map((action) => action.icon),
+    ["copy", "transcript"]
+  );
+  await card.actions[0].onClick();
+  assert.deepEqual(h.writes, [finalText.trim()]);
+  card.onClose();
+  card.actions[1].onClick();
+  assert.deepEqual(h.shown, []);
+});
+
 async function clipboardFallback(t) {
   const h = await mount(t);
   globalThis.window.localStorage.setItem("accessibilitySkipped", "true");

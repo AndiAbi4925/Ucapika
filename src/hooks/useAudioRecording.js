@@ -616,7 +616,13 @@ export const useAudioRecording = (toast, options = {}) => {
         description,
         variant: "destructive",
         presentation: "dictation-error",
-        duration,
+        duration: manualDelivery ? 0 : duration,
+        dismissible: manualDelivery || undefined,
+        onClose: manualDelivery
+          ? () => {
+              if (isCurrent()) dictationErrorGenerationRef.current += 1;
+            }
+          : undefined,
         actions,
       });
     };
@@ -880,7 +886,8 @@ export const useAudioRecording = (toast, options = {}) => {
             window.electronAPI?.completeDictationPreview?.({ text: result.text });
           }
 
-          if (result.warning) {
+          const needsPartialReview = isUcapika && result.warning && !result.assistantConversation;
+          if (result.warning && !needsPartialReview) {
             toast({
               title: t("hooks.audioRecording.partialTranscription.title"),
               description: t("hooks.audioRecording.partialTranscription.description"),
@@ -1087,6 +1094,15 @@ export const useAudioRecording = (toast, options = {}) => {
               title: "Review the original dictation",
               description:
                 "Cleanup changed a detail such as a number or link. The original words are ready to copy.",
+              transcript: result.text,
+              manualDelivery: true,
+            });
+          } else if (needsPartialReview) {
+            window.electronAPI?.hideDictationPreview?.();
+            showDictationError({
+              title: "Review partial dictation",
+              description:
+                "Ucapika recovered part of this recording. Review the text before using it.",
               transcript: result.text,
               manualDelivery: true,
             });
