@@ -7,12 +7,15 @@ import {
   HelpCircle,
   Copy,
   Home,
+  Mic,
   NotebookPen,
   Settings,
+  ShieldCheck,
 } from "../icons";
 import { UCAPIKA_SPEECH_MODEL } from "../../config/ucapikaModels";
 import { saveUcapikaDictationNote } from "../../lib/ucapikaNotes";
 import wordmark from "../../assets/ucapika-mark.svg";
+import speechIllustration from "../../assets/ucapika-speech.svg";
 import { useControlPanelWindowDrag } from "../../hooks/useControlPanelWindowDrag";
 import { useUcapikaMicrophone } from "../../hooks/useUcapikaMicrophone";
 import { useUcapikaModels } from "../../hooks/useUcapikaModels";
@@ -36,8 +39,8 @@ const startKey = "onboardingCompleted";
 const sections = [
   { label: "Home", Icon: Home },
   { label: "History", Icon: Clock },
-  { label: "Vocabulary", Icon: BookOpen },
   { label: "Notes", Icon: NotebookPen },
+  { label: "Vocabulary", Icon: BookOpen },
   { label: "Settings", Icon: Settings },
   { label: "About", Icon: HelpCircle },
 ] as const;
@@ -145,6 +148,8 @@ export function UcapikaWindow() {
   useControlPanelWindowDrag(true);
   const api = window.electronAPI;
   const [section, setSection] = useState<Section>("Home");
+  const settingsTarget = useRef<"microphone" | "models" | null>(null);
+  const canvas = useRef<HTMLDivElement>(null);
   const [notesVisited, setNotesVisited] = useState(false);
   const [openNoteId, setOpenNoteId] = useState<number>();
   const [saveNoteError, setSaveNoteError] = useState("");
@@ -200,12 +205,15 @@ export function UcapikaWindow() {
       savingNote.current = false;
     }
   }
-  const dictationLabel =
-    isMac && (!dictationKey || isGlobeLikeHotkey(dictationKey))
-      ? activationMode === "push"
-        ? "Hold Fn"
-        : "Fn × 2"
-      : dictationKey || "Ctrl + Win";
+  const usesFn = isMac && (!dictationKey || isGlobeLikeHotkey(dictationKey));
+  const dictationLabel = usesFn ? "Fn" : dictationKey || "Ctrl + Win";
+  const dictationHeading =
+    usesFn && activationMode === "tap" ? "Double-tap Fn" : "Dictate anywhere";
+
+  function openSettings(target: typeof settingsTarget.current) {
+    settingsTarget.current = target;
+    setSection("Settings");
+  }
 
   useEffect(() => {
     if (!api) return;
@@ -281,6 +289,17 @@ export function UcapikaWindow() {
     setTesting(false);
   }, [section, setTesting]);
 
+  useEffect(() => {
+    if (section === "Settings" && settingsTarget.current) {
+      canvas.current
+        ?.querySelector(`#uc-settings-${settingsTarget.current}`)
+        ?.scrollIntoView({ block: "start" });
+      settingsTarget.current = null;
+    } else {
+      canvas.current?.scrollTo({ top: 0 });
+    }
+  }, [section]);
+
   async function requestMicrophone() {
     setPermissionError("");
     try {
@@ -328,30 +347,45 @@ export function UcapikaWindow() {
   }
 
   const permissions = (
-    <Card
-      title="Permissions"
-      detail="Ucapika uses your microphone to listen and Accessibility to type at the cursor on Mac."
-    >
-      <div className="uc-actions">
-        <button
-          className="uc-button"
-          type="button"
-          disabled={micAllowed}
-          onClick={() => void requestMicrophone()}
-        >
-          {micAllowed ? "Microphone enabled" : "Enable microphone"}
-        </button>
-        {isMac && (
-          <button
-            className="uc-button"
-            type="button"
-            disabled={accessAllowed}
-            onClick={() => void requestAccessibility()}
-          >
-            {accessAllowed ? "Accessibility enabled" : "Enable Accessibility"}
+    <Card title="Permissions">
+      <div className="uc-permission-row">
+        <span className="uc-permission-icon">
+          <Mic size={20} aria-hidden="true" />
+        </span>
+        <div>
+          <strong>Microphone</strong>
+          <p>Capture your voice while you dictate.</p>
+        </div>
+        {micAllowed ? (
+          <span className="uc-ready">
+            <Check size={16} aria-hidden="true" /> Enabled
+          </span>
+        ) : (
+          <button className="uc-button" type="button" onClick={() => void requestMicrophone()}>
+            Enable microphone
           </button>
         )}
       </div>
+      {isMac && (
+        <div className="uc-permission-row">
+          <span className="uc-permission-icon">
+            <ShieldCheck size={20} aria-hidden="true" />
+          </span>
+          <div>
+            <strong>Accessibility</strong>
+            <p>Verify where to insert text in your writing app.</p>
+          </div>
+          {accessAllowed ? (
+            <span className="uc-ready">
+              <Check size={16} aria-hidden="true" /> Enabled
+            </span>
+          ) : (
+            <button className="uc-button" type="button" onClick={() => void requestAccessibility()}>
+              Enable Accessibility
+            </button>
+          )}
+        </div>
+      )}
       {permissionError && (
         <p role="alert" className="uc-error">
           {permissionError}
@@ -400,7 +434,7 @@ export function UcapikaWindow() {
     <main className="uc-shell" data-platform={isMac ? "mac" : "other"}>
       <aside className="uc-sidebar">
         <div className="uc-wordmark">
-          <img src={wordmark} alt="" width={28} height={28} /> Ucapika
+          <img src={wordmark} alt="" width={40} height={40} /> Ucapika
         </div>
         <nav aria-label="Primary">
           {sections.map(({ label, Icon }) => (
@@ -413,52 +447,79 @@ export function UcapikaWindow() {
                 setSection(label);
               }}
             >
-              <Icon size={17} aria-hidden="true" />
-              {label}
+              <Icon size={20} aria-hidden="true" />
+              {label === "Home" ? "Dictation" : label}
             </button>
           ))}
         </nav>
         <span className="uc-local">
-          <span /> {cloudFallbackEnabled ? "Local with cloud fallback" : "On-device processing"}
+          <ShieldCheck size={16} aria-hidden="true" />
+          {cloudFallbackEnabled ? "Cloud fallback enabled" : "Local by default"}
         </span>
       </aside>
-      <div className="uc-canvas">
+      <div className="uc-canvas" ref={canvas}>
         {section === "Home" && (
           <>
             <header className="uc-header">
-              <h1>{configured ? "Dictation" : "Set up dictation"}</h1>
-              <p>
-                {configured
-                  ? "Speak wherever you write."
-                  : "Download a speech model and enable microphone access to begin."}
-              </p>
+              <h1>Dictation</h1>
+              <p>Speak wherever you write.</p>
             </header>
+            <section className="uc-hero" aria-labelledby="uc-dictation-heading">
+              <div className="uc-hero-copy">
+                <h2 id="uc-dictation-heading">
+                  {configured ? dictationHeading : "Make your first dictation"}
+                </h2>
+                {configured ? (
+                  <p>
+                    {usesFn && activationMode === "tap" ? (
+                      <>
+                        Focus a text field, speak, then double-tap <kbd>Fn</kbd> again to finish.
+                      </>
+                    ) : activationMode === "push" ? (
+                      <>
+                        Focus a text field. Hold <kbd>{dictationLabel}</kbd> to speak, then release
+                        it.
+                      </>
+                    ) : (
+                      <>
+                        Focus a text field. Press <kbd>{dictationLabel}</kbd> to start or stop.
+                      </>
+                    )}
+                  </p>
+                ) : (
+                  <p>
+                    Set up your microphone and download a speech model. Both local models work
+                    without an API key.
+                  </p>
+                )}
+                <div className="uc-actions">
+                  <button
+                    className="uc-button uc-primary"
+                    type="button"
+                    onClick={() => openSettings("microphone")}
+                  >
+                    Test microphone
+                  </button>
+                  <button
+                    className="uc-button"
+                    type="button"
+                    onClick={() => openSettings("models")}
+                  >
+                    Manage models
+                  </button>
+                </div>
+              </div>
+              <img
+                className="uc-hero-art"
+                src={speechIllustration}
+                alt=""
+                width={230}
+                height={174}
+              />
+            </section>
+            {permissions}
             {configured ? (
               <>
-                <div className="uc-grid">
-                  <Card
-                    title="Dictate anywhere"
-                    detail="Start and stop recording from the app you’re writing in."
-                  >
-                    <kbd>{dictationLabel}</kbd>
-                  </Card>
-                  <Card
-                    title="Edit by voice"
-                    detail="Select text and speak your edit. Press the shortcut again to apply it. Undo in the writing app."
-                  >
-                    {editKey ? (
-                      <kbd>{editKey}</kbd>
-                    ) : (
-                      <button
-                        type="button"
-                        className="uc-button"
-                        onClick={() => setSection("Settings")}
-                      >
-                        Set voice-edit shortcut <ChevronRight size={14} />
-                      </button>
-                    )}
-                  </Card>
-                </div>
                 <section className="uc-history">
                   <h2>Recent dictations</h2>
                   {historyError && <p role="alert">{historyError}</p>}
@@ -493,10 +554,21 @@ export function UcapikaWindow() {
                     Open history <ChevronRight size={14} aria-hidden="true" />
                   </button>
                 </section>
+                <Card
+                  title="Edit by voice"
+                  detail="Select text, speak an edit, then press the shortcut again to apply it. Use Undo in the writing app to revert it."
+                >
+                  {editKey ? (
+                    <kbd>{editKey}</kbd>
+                  ) : (
+                    <button type="button" className="uc-button" onClick={() => openSettings(null)}>
+                      Set voice-edit shortcut <ChevronRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </Card>
               </>
             ) : (
               <>
-                {permissions}
                 {modelCards}
                 <Card title="History" detail="Save text locally for search and export.">
                   {historyPreference}
@@ -538,7 +610,7 @@ export function UcapikaWindow() {
             <header className="uc-header">
               <h1>Settings</h1>
             </header>
-            <div className="uc-grid">
+            <div id="uc-settings-microphone" className="uc-grid">
               <Card title="Shortcuts">
                 <div className="uc-shortcut">
                   <span>
@@ -625,7 +697,7 @@ export function UcapikaWindow() {
                 )}
               </Card>
             </div>
-            {modelCards}
+            <div id="uc-settings-models">{modelCards}</div>
             <SpeechFallbackSettings />
             {getPlatform() !== "linux" && api.getAutoStartEnabled && (
               <Card title="Startup">
