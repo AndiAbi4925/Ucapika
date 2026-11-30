@@ -826,7 +826,7 @@ function initializeDeferredManagers() {
 
   ipcHandlers.startPolicyCalendars();
   appleCalendarManager.start();
-  meetingDetectionEngine.start();
+  if (app.getName() !== "Ucapika") meetingDetectionEngine.start();
 }
 
 let pendingEnterpriseAudioTest = null;

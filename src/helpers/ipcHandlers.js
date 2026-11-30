@@ -9117,6 +9117,10 @@ class IPCHandlers {
       withPolicyHeaders,
       logger: debugLogger,
       configPath: "stt-config",
+      localConfig:
+        app.getName?.() === "Ucapika"
+          ? { dictation: { mode: "local" }, notes: { mode: "local" } }
+          : undefined,
     });
     const handleNoteRecordingConfigRequest = createCloudConfigRequestHandler({
       getApiUrl,

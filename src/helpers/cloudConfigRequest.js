@@ -7,8 +7,10 @@ function createCloudConfigRequestHandler({
   withPolicyHeaders,
   logger,
   configPath,
+  localConfig,
 }) {
   return async function handleCloudConfigRequest(event) {
+    if (localConfig) return { success: true, ...localConfig };
     try {
       const apiUrl = getApiUrl();
       if (!apiUrl) throw new Error("OpenWhispr API URL not configured");

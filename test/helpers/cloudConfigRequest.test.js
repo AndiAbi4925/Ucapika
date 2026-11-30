@@ -4,6 +4,20 @@ const assert = require("node:assert/strict");
 const { createCloudConfigRequestHandler } = require("../../src/helpers/cloudConfigRequest");
 const { withPolicyRequestHeaders } = require("../../src/helpers/policyRequestHeaders");
 
+test("standalone speech configuration returns before contacting the hosted service", async () => {
+  const unexpected = () =>
+    assert.fail("local speech configuration must not consult cloud services");
+  const localConfig = { dictation: { mode: "local" }, notes: { mode: "local" } };
+  const handler = createCloudConfigRequestHandler({
+    getApiUrl: unexpected,
+    getAuthHeader: unexpected,
+    proxyFetch: unexpected,
+    configPath: "stt-config",
+    localConfig,
+  });
+  assert.deepEqual(await handler({ sender: {} }), { success: true, ...localConfig });
+});
+
 test("the config handler preserves policy and upgrade response metadata", async () => {
   const handler = createCloudConfigRequestHandler({
     getApiUrl: () => "https://api.openwhispr.test",
