@@ -2914,6 +2914,19 @@ class IPCHandlers {
       return this.windowManager.setDictationLifecycleState(state, attempt);
     });
 
+    ipcMain.handle("ucapika-practice-active", (event, id, active) => {
+      if (
+        !isFromWindow(event, this.windowManager.controlPanelWindow) ||
+        typeof id !== "string" ||
+        !id ||
+        id.length > 128
+      )
+        return false;
+      return active === true
+        ? this.windowManager.beginUcapikaPractice(id)
+        : this.windowManager.endUcapikaPractice(id);
+    });
+
     // Dictionary handlers
     ipcMain.on("auto-learn-changed", (_event, enabled) => {
       // Both renderer windows re-sync this on mount — ignore same-value updates (#1080).
@@ -5178,24 +5191,34 @@ class IPCHandlers {
       return { success: true };
     });
 
-    handleProduct("transcribe-local-whisper", async (_event, audioBlob, options = {}) => {
+    handleProduct("transcribe-local-whisper", async (event, audioBlob, options = {}) => {
+      const { skipVad, practiceId, ...requestOptions } = options;
+      const productSignal = this._productRequestContext.getStore().signal;
+      let signal = productSignal;
+      if (practiceId !== undefined) {
+        const practiceSignal = isFromWindow(event, this.windowManager.controlPanelWindow)
+          ? this.windowManager.getUcapikaPracticeSignal(practiceId)
+          : null;
+        if (!practiceSignal) return { success: false, code: "practice-ended" };
+        signal = AbortSignal.any([productSignal, practiceSignal]);
+      }
       debugLogger.log("transcribe-local-whisper called", {
         audioBlobType: typeof audioBlob,
         audioBlobSize: audioBlob?.byteLength || audioBlob?.length || 0,
-        options,
+        model: requestOptions.model,
+        language: requestOptions.language,
       });
 
       try {
         // skipVad: dictionary-echo rescue retries decode VAD-free, since VAD
         // stripping the speech is what turned the transcript into prompt echo.
-        const { skipVad, ...requestOptions } = options;
         const vadOptions = skipVad
           ? { vadEnabled: false }
           : this._resolveWhisperVadOptions("dictation");
         const result = await this.whisperManager.transcribeLocalWhisper(audioBlob, {
           ...requestOptions,
           ...vadOptions,
-          signal: this._productRequestContext.getStore().signal,
+          signal,
         });
 
         debugLogger.log("Whisper result", {

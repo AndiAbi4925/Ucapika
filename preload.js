@@ -157,6 +157,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   micWarmHoldChanged: (active) => ipcRenderer.send("mic-warm-hold-changed", active),
   dictationLifecycleStateChanged: (state, attempt) =>
     ipcRenderer.invoke("dictation-lifecycle-state-changed", state, attempt),
+  setUcapikaPracticeActive: (id, active) =>
+    ipcRenderer.invoke("ucapika-practice-active", id, active),
+  onUcapikaPracticeDismissed: registerListener("ucapika-practice-dismissed"),
 
   // Database functions
   saveTranscription: (text, rawText, options) =>

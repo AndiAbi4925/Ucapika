@@ -63,6 +63,7 @@ function createControlPanelWindow({
       isFullScreen: () => false,
       isMaximized: () => false,
       isMinimized: () => false,
+      webContents: { send: (...args) => calls.push(args) },
       getBounds: () => ({ ...currentBounds }),
       getContentBounds: () => ({ ...currentBounds }),
       setContentBounds: (nextBounds, animate) => {
@@ -106,6 +107,23 @@ function createManager(windowOptions) {
 test.beforeEach(() => {
   dockVisibilityCalls.length = 0;
   workArea = { x: 0, y: 0, width: 1440, height: 900 };
+});
+
+test("the practice session reserves the microphone and is retired when the panel hides", () => {
+  const { manager, calls } = createManager({ visible: true });
+  assert.equal(manager.beginUcapikaPractice("practice"), true);
+  const activeSignal = manager.getUcapikaPracticeSignal("practice");
+  assert.ok(activeSignal && !activeSignal.aborted);
+  assert.equal(manager.beginUcapikaPractice("second"), false);
+  assert.equal(manager.setDictationLifecycleState("preparing", "hotkey"), false);
+  assert.equal(manager.endUcapikaPractice("previous"), false);
+
+  manager.hideControlPanelToTray();
+
+  assert.equal(activeSignal.aborted, true);
+  assert.equal(manager.isDictationActive(), false);
+  assert.deepEqual(calls, [["ucapika-practice-dismissed", "practice"], "hide"]);
+  assert.equal(manager.beginUcapikaPractice("hidden"), false);
 });
 
 test("initial restore still reveals the renderer-sized control panel", () => {

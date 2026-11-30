@@ -1811,6 +1811,8 @@ declare global {
       stopOnboardingDemo?: (id: string) => Promise<boolean>;
       publishOnboardingDemoEvent?: (event: Omit<OnboardingDemoEvent, "demoId">) => Promise<boolean>;
       onOnboardingDemoEvent?: (callback: (event: OnboardingDemoEvent) => void) => () => void;
+      setUcapikaPracticeActive: (id: string, active: boolean) => Promise<boolean>;
+      onUcapikaPracticeDismissed: (callback: (id: string) => void) => () => void;
       testProviderConnection?: (config: {
         scope: "transcription" | "reasoning";
         provider: string;

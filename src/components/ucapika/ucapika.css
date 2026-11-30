@@ -233,6 +233,17 @@
   width: var(--uc-touch);
 }
 
+.uc-practice-result {
+  background: var(--uc-page);
+  border: 1px solid var(--uc-line);
+  border-radius: var(--uc-radius-control);
+  color: var(--uc-ink);
+  min-height: 72px;
+  overflow-wrap: anywhere;
+  padding: var(--uc-space-16);
+  white-space: pre-wrap;
+}
+
 .uc-ready {
   color: var(--uc-positive);
   font-size: 13px;

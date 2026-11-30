@@ -30,6 +30,7 @@ import { HotkeyInput } from "../ui/HotkeyInput";
 import { UcapikaDictionary } from "./UcapikaDictionary";
 import { UcapikaHistory } from "./UcapikaHistory";
 import { UcapikaNotes } from "./UcapikaNotes";
+import { UcapikaPractice } from "./UcapikaPractice";
 import { UcapikaStartup } from "./UcapikaStartup";
 import "./ucapika.css";
 
@@ -148,8 +149,10 @@ export function UcapikaWindow() {
   useControlPanelWindowDrag(true);
   const api = window.electronAPI;
   const [section, setSection] = useState<Section>("Home");
-  const settingsTarget = useRef<"microphone" | "models" | null>(null);
+  const settingsTarget = useRef<"models" | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const practiceButton = useRef<HTMLButtonElement>(null);
+  const [showPractice, setShowPractice] = useState(false);
   const [notesVisited, setNotesVisited] = useState(false);
   const [openNoteId, setOpenNoteId] = useState<number>();
   const [saveNoteError, setSaveNoteError] = useState("");
@@ -287,6 +290,7 @@ export function UcapikaWindow() {
 
   useEffect(() => {
     setTesting(false);
+    if (section !== "Home") setShowPractice(false);
   }, [section, setTesting]);
 
   useEffect(() => {
@@ -496,9 +500,11 @@ export function UcapikaWindow() {
                   <button
                     className="uc-button uc-primary"
                     type="button"
-                    onClick={() => openSettings("microphone")}
+                    ref={practiceButton}
+                    aria-expanded={showPractice}
+                    onClick={() => setShowPractice(true)}
                   >
-                    Test microphone
+                    Try in practice
                   </button>
                   <button
                     className="uc-button"
@@ -517,6 +523,19 @@ export function UcapikaWindow() {
                 height={174}
               />
             </section>
+            {showPractice && (
+              <UcapikaPractice
+                micAllowed={micAllowed}
+                speechReady={models.speech.ready}
+                deviceId={selectedMic}
+                model={model}
+                language={bilingual || language === "auto" ? undefined : language}
+                onClose={() => {
+                  setShowPractice(false);
+                  practiceButton.current?.focus();
+                }}
+              />
+            )}
             {permissions}
             {configured ? (
               <>
@@ -576,14 +595,15 @@ export function UcapikaWindow() {
                 <button
                   className="uc-button uc-primary"
                   type="button"
-                  disabled={!models.speech.ready || !micAllowed || !accessAllowed}
+                  disabled={!models.speech.ready || !micAllowed}
                   onClick={() => {
                     if (models.text.ready) useSettingsStore.getState().setUseCleanupModel(true);
+                    if (!accessAllowed) useSettingsStore.getState().setAutoPasteEnabled(false);
                     localStorage.setItem(startKey, "true");
                     setConfigured(true);
                   }}
                 >
-                  Finish setup
+                  {accessAllowed ? "Finish setup" : "Continue with manual copy"}
                 </button>
               </>
             )}
@@ -610,7 +630,7 @@ export function UcapikaWindow() {
             <header className="uc-header">
               <h1>Settings</h1>
             </header>
-            <div id="uc-settings-microphone" className="uc-grid">
+            <div className="uc-grid">
               <Card title="Shortcuts">
                 <div className="uc-shortcut">
                   <span>

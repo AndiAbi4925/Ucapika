@@ -81,6 +81,7 @@ class WindowManager {
     // committed the normal app. This covers the startup gap before React mounts.
     this._onboardingActive = true;
     this._onboardingDemoKind = null;
+    this._ucapikaPractice = null;
     // Set by IPCHandlers so its demo session dies with the demo kind on every
     // teardown path (id-matched end, onboarding exit, control panel closed).
     this.onOnboardingDemoTeardown = null;
@@ -1006,9 +1007,9 @@ class WindowManager {
     }
   }
 
-  // The assistant is listening: the microphone is its until the take ends.
+  // Leave the microphone with its current recording surface.
   _shouldBlockDictationInput() {
-    return Boolean(this.agentWindow?.isRecording());
+    return Boolean(this._ucapikaPractice || this.agentWindow?.isRecording());
   }
 
   _sendDictationToggle(channel, inputKind) {
@@ -1060,7 +1061,7 @@ class WindowManager {
     const nextState = normalizeDictationLifecycle(state);
     if (attempt !== undefined) {
       if (nextState === DICTATION_LIFECYCLE.PREPARING && !this._dictationAttempt) {
-        if (this.agentWindow?.isRecording()) return false;
+        if (this._shouldBlockDictationInput()) return false;
         this._dictationAttempt = attempt;
         if (process.platform === "darwin") {
           this._dictationTarget = watchMacDictationTarget(this.textEditMonitor?.resolveBinary?.());
@@ -1097,14 +1098,52 @@ class WindowManager {
 
   // Preparing, recording or processing: the agent window stays off the mic.
   isDictationActive() {
-    return this._dictationLifecycleState !== DICTATION_LIFECYCLE.IDLE;
+    return !!this._ucapikaPractice || this._dictationLifecycleState !== DICTATION_LIFECYCLE.IDLE;
+  }
+
+  beginUcapikaPractice(id) {
+    const panel = this.controlPanelWindow;
+    if (
+      !panel?.isVisible() ||
+      panel.isMinimized() ||
+      this.isDictationActive() ||
+      this.agentWindow?.isRecording()
+    ) {
+      return false;
+    }
+    this._ucapikaPractice = { id, controller: new AbortController() };
+    this.sendCancelDictationPreparation();
+    this.syncUserRecording();
+    return true;
+  }
+
+  getUcapikaPracticeSignal(id) {
+    const practice = this._ucapikaPractice;
+    return practice?.id === id ? practice.controller.signal : null;
+  }
+
+  endUcapikaPractice(id = this._ucapikaPractice?.id) {
+    const practice = this._ucapikaPractice;
+    if (!practice || practice.id !== id) return false;
+    this._ucapikaPractice = null;
+    practice.controller.abort();
+    this.syncUserRecording();
+    return true;
+  }
+
+  dismissUcapikaPractice() {
+    const id = this._ucapikaPractice?.id;
+    const panel = this.controlPanelWindow;
+    if (this.endUcapikaPractice(id) && panel && !panel.isDestroyed()) {
+      panel.webContents.send("ucapika-practice-dismissed", id);
+    }
   }
 
   // Talking to the assistant is the user recording too: it must not read as a
   // meeting starting.
   syncUserRecording() {
     this.meetingDetectionEngine?.setUserRecording(
-      this._isDictatingToggle || Boolean(this.agentWindow?.isRecording())
+      this._isDictatingToggle || this._shouldBlockDictationInput()
     );
   }
 
@@ -1451,6 +1490,7 @@ class WindowManager {
       this.meetingDetectionEngine?.closeCurrentMeetingNote?.();
       this._clearControlPanelVisibilityTimer();
       this.endOnboardingDemo();
+      this.endUcapikaPractice();
       this.controlPanelWindow = null;
       this._onboardingActive = true;
       this._hideNormalAppSurfaces();
@@ -1459,6 +1499,7 @@ class WindowManager {
       this._onboardingWindowState = null;
       dockManager.setControlPanelVisible(false);
     });
+    this.controlPanelWindow.on("minimize", () => this.dismissUcapikaPractice());
 
     MenuManager.setupControlPanelMenu(this.controlPanelWindow, () => this.openSettings());
 
@@ -1477,6 +1518,7 @@ class WindowManager {
       // expose the dictation pill, hotkeys, or popup surfaces in between.
       this.setOnboardingActive(true);
       this.endOnboardingDemo();
+      this.endUcapikaPractice();
       this.controlPanelWindow.setTitle(i18nMain.t("window.controlPanelTitle"));
     });
 
@@ -1508,6 +1550,7 @@ class WindowManager {
         // The renderer owned any running demo; without this, its stale session
         // keeps swallowing dictations after the reload.
         this.endOnboardingDemo();
+        this.endUcapikaPractice();
         setTimeout(() => this.loadControlPanel(), 1000);
       }
     });
@@ -1948,6 +1991,7 @@ class WindowManager {
     // A demo left running when the panel hides would keep swallowing normal
     // dictations (paste suppressed, transcripts rerouted to the demo session).
     this.endOnboardingDemo();
+    this.dismissUcapikaPractice();
     // The guide cannot watch the panel's hide event (occlusion fires it too),
     // so the one real hide path tells it.
     this.permissionGuide?.close(false, true);
