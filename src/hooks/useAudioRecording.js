@@ -1030,7 +1030,9 @@ export const useAudioRecording = (toast, options = {}) => {
                   ? "Allow Ucapika under Privacy & Security → Accessibility to insert at the cursor. After an app update, remove its old entry and add Ucapika again if it’s already enabled."
                   : pasteOutcome.reason === "target-changed"
                     ? "Ucapika couldn’t verify the original cursor position."
-                    : "Ucapika couldn’t confirm that the app received the text.",
+                    : pasteOutcome.reason === "target-unavailable"
+                      ? "This field needs a manual paste."
+                      : "Ucapika couldn’t confirm that the app received the text.",
                 transcript: result.text,
                 code: needsAccessibility ? "ACCESSIBILITY_PERMISSION_REQUIRED" : undefined,
                 manualDelivery: true,

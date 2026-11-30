@@ -71,3 +71,33 @@ test("native reports revoked Accessibility both before capture and during revali
   assert.equal(revoked.target.failureReason, "accessibility-missing");
   revoked.target.close();
 });
+
+test("the original native session receives exact UTF-8 and confirms an insertion", async () => {
+  const { target, child } = openProbe();
+  const text = "Tolong kirim ke Maya.\nTerima kasih 🌿";
+  child.stdout.write("READY 765\n");
+  child.stdin.on("data", (chunk) => {
+    const command = chunk.toString().trimEnd();
+    assert.match(command, /^insert [A-Za-z0-9+/=]+$/);
+    assert.equal(Buffer.from(command.slice(7), "base64").toString("utf8"), text);
+    child.stdout.write("INSERTED\n");
+  });
+  assert.equal(await target.insert(text), "inserted");
+  target.close();
+});
+
+for (const [reply, outcome] of [
+  ["UNAVAILABLE", "target-changed"],
+  ["UNSUPPORTED", "target-unavailable"],
+  ["UNCONFIRMED", "paste-unconfirmed"],
+  ["ACCESSIBILITY_REQUIRED", "accessibility-missing"],
+  ["PASTE_READ 10", "paste-unconfirmed"],
+]) {
+  test(`insert maps ${reply} to safe recovery`, async () => {
+    const { target, child } = openProbe();
+    child.stdout.write("READY 765\n");
+    child.stdin.on("data", () => child.stdout.write(`${reply}\n`));
+    assert.equal(await target.insert("sample dictation"), outcome);
+    target.close();
+  });
+}

@@ -4974,34 +4974,14 @@ class IPCHandlers {
               ? fallback
               : "accessibility-missing"),
         });
-        const valid = async () =>
-          !mainWindow.isDestroyed() &&
-          !mainWindow.isFocused() &&
-          (await target.verify()) &&
-          !mainWindow.isDestroyed() &&
-          !mainWindow.isFocused();
         try {
-          const pid = await target?.ready;
-          if (!pid || !(await valid())) return refuse("target-changed");
-          const delivery = await this.clipboardManager.pasteText(
-            raw === true ? text : applySmartSpacing(text),
-            {
-              restoreClipboard: true,
-              silentAccessibilityCheck: true,
-              fromStreaming: pasteOptions.fromStreaming === true,
-              guardedMacTargetPid: pid,
-              validateTarget: valid,
-            }
-          );
-          if (delivery.pasted === false) {
-            return refuse(delivery.reason);
+          if (!(await target?.ready) || mainWindow.isDestroyed() || mainWindow.isFocused()) {
+            return refuse("target-changed");
           }
-          const confirmed = await delivery.deliveryConfirmed;
-          return confirmed ? { success: true, pasted: true } : refuse("paste-unconfirmed");
-        } catch (error) {
-          return refuse(
-            error?.code === "PASTE_TARGET_CHANGED" ? "target-changed" : "paste-unconfirmed"
-          );
+          const verdict = await target.insert(raw === true ? text : applySmartSpacing(text));
+          return verdict === "inserted" ? { success: true, pasted: true } : refuse(verdict);
+        } catch {
+          return refuse("paste-unconfirmed");
         } finally {
           target?.close();
         }

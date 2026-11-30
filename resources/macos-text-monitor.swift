@@ -120,8 +120,36 @@ func collapsedCaret(_ element: AXUIElement) -> CFIndex? {
     return range.location
 }
 
+// A keyboard fallback can insert simple prose without ever touching the pasteboard.
+// Reject control characters and single-character events that an app can interpret as commands.
+func dictationKeyChunks(_ text: String) -> [String]? {
+    guard text.count > 1, text.utf16.count <= 2000,
+          !text.contains(where: \.isNewline),
+          !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
+          let input = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+          let type = TISGetInputSourceProperty(input, kTISPropertyInputSourceType),
+          Unmanaged<CFString>.fromOpaque(type).takeUnretainedValue() == kTISTypeKeyboardLayout else {
+        return nil
+    }
+    var chunks: [String] = []
+    var chunk = ""
+    for character in text {
+        if chunk.utf16.count + character.utf16.count > 20 {
+            chunks.append(chunk)
+            chunk = ""
+        }
+        chunk.append(character)
+    }
+    if chunk.count == 1, var previous = chunks.popLast(), previous.count > 1 {
+        chunk.insert(previous.removeLast(), at: chunk.startIndex)
+        chunks.append(previous)
+    }
+    chunks.append(chunk)
+    return chunks.allSatisfy { $0.count > 1 && $0.utf16.count <= 20 } ? chunks : nil
+}
+
 // Hold the native references in one process so AX equality compares the
-// actual window and field. Text, window titles and URLs never leave the target.
+// actual window and field. The helper reports verdicts, never field contents.
 func watchDictationTarget(ownerPid: pid_t) {
     let terminalBundles: Set<String> = [
         "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable",
@@ -149,26 +177,89 @@ func watchDictationTarget(ownerPid: pid_t) {
         writeOutput("UNAVAILABLE")
         return
     }
+    let originalText = accessibilityValue(field, kAXValueAttribute) as? String
     writeOutput("READY \(pid)")
 
-    while readLine() == "check" {
-        guard AXIsProcessTrusted() else {
-            writeOutput("ACCESSIBILITY_REQUIRED")
-            return
-        }
+    func sameField() -> Bool {
         guard !IsSecureEventInputEnabled(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               let currentWindow = accessibilityElement(app, kAXFocusedWindowAttribute),
               let currentField = accessibilityElement(app, kAXFocusedUIElementAttribute),
               CFEqual(window, currentWindow), CFEqual(field, currentField),
-              collapsedCaret(currentField) == caret,
-              isEditableTextElement(currentField),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               !IsSecureEventInputEnabled() else {
+            return false
+        }
+        return true
+    }
+
+    func confirms(_ expected: String, by deadline: TimeInterval) -> Bool {
+        repeat {
+            guard sameField() else { return false }
+            if accessibilityValue(field, kAXValueAttribute) as? String == expected { return true }
+            usleep(15_000)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        return false
+    }
+
+    func insert(_ transcript: String) -> String {
+        guard let original = originalText, caret <= original.utf16.count else { return "UNSUPPORTED" }
+        guard accessibilityValue(field, kAXValueAttribute) as? String == original else { return "UNAVAILABLE" }
+        let originalValue = original as NSString
+        let range = NSRange(location: caret, length: 0)
+        let deadline = ProcessInfo.processInfo.systemUptime + 1.1
+        var writable = DarwinBoolean(false)
+        if AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &writable) == .success,
+           writable.boolValue {
+            guard sameField(), isEditableTextElement(field), collapsedCaret(field) == caret,
+                  accessibilityValue(field, kAXValueAttribute) as? String == original else { return "UNAVAILABLE" }
+            guard AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, transcript as CFString) == .success else {
+                return "UNCONFIRMED"
+            }
+            return confirms(originalValue.replacingCharacters(in: range, with: transcript), by: deadline)
+                ? "INSERTED" : "UNCONFIRMED"
+        }
+        guard let chunks = dictationKeyChunks(transcript) else { return "UNSUPPORTED" }
+        var inserted = ""
+        for chunk in chunks {
+            guard ProcessInfo.processInfo.systemUptime < deadline,
+                  sameField(), isEditableTextElement(field),
+                  collapsedCaret(field) == caret + inserted.utf16.count,
+                  accessibilityValue(field, kAXValueAttribute) as? String ==
+                    originalValue.replacingCharacters(in: range, with: inserted) else {
+                return inserted.isEmpty ? "UNAVAILABLE" : "UNCONFIRMED"
+            }
+            let units = Array(chunk.utf16)
+            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else { return "UNCONFIRMED" }
+            for event in [down, up] {
+                event.flags = []
+                event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                event.postToPid(pid)
+            }
+            inserted += chunk
+            guard confirms(originalValue.replacingCharacters(in: range, with: inserted), by: deadline) else {
+                return "UNCONFIRMED"
+            }
+        }
+        return "INSERTED"
+    }
+
+    while let command = readLine() {
+        guard AXIsProcessTrusted() else { writeOutput("ACCESSIBILITY_REQUIRED"); return }
+        guard sameField(), isEditableTextElement(field), collapsedCaret(field) == caret else {
             writeOutput("UNAVAILABLE")
             return
         }
-        writeOutput("VALID")
+        if command == "check" {
+            writeOutput("VALID")
+            continue
+        }
+        if command.hasPrefix("insert "), let data = Data(base64Encoded: String(command.dropFirst(7))),
+           let transcript = String(data: data, encoding: .utf8), !transcript.isEmpty {
+            writeOutput(insert(transcript))
+        }
+        return
     }
 }
 
