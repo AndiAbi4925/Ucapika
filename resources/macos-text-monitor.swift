@@ -128,7 +128,11 @@ func watchDictationTarget(ownerPid: pid_t) {
         "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
         "org.alacritty", "co.zeit.hyper", "com.panic.prompt3",
     ]
-    guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+    guard AXIsProcessTrusted() else {
+        writeOutput("ACCESSIBILITY_REQUIRED")
+        return
+    }
+    guard !IsSecureEventInputEnabled(),
           let application = NSWorkspace.shared.frontmostApplication,
           application.processIdentifier != ownerPid,
           let bundle = application.bundleIdentifier?.lowercased(),
@@ -148,6 +152,10 @@ func watchDictationTarget(ownerPid: pid_t) {
     writeOutput("READY \(pid)")
 
     while readLine() == "check" {
+        guard AXIsProcessTrusted() else {
+            writeOutput("ACCESSIBILITY_REQUIRED")
+            return
+        }
         guard !IsSecureEventInputEnabled(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               let currentWindow = accessibilityElement(app, kAXFocusedWindowAttribute),

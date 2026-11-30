@@ -4965,17 +4965,24 @@ class IPCHandlers {
         typeof dictationAttempt === "string"
       ) {
         const target = this.windowManager.getDictationTarget(dictationAttempt);
-        const pid = await target?.ready;
+        const refuse = (fallback) => ({
+          success: true,
+          pasted: false,
+          reason:
+            target?.failureReason ||
+            (systemPreferences.isTrustedAccessibilityClient(false)
+              ? fallback
+              : "accessibility-missing"),
+        });
         const valid = async () =>
           !mainWindow.isDestroyed() &&
           !mainWindow.isFocused() &&
           (await target.verify()) &&
           !mainWindow.isDestroyed() &&
           !mainWindow.isFocused();
-        if (!pid || !(await valid())) {
-          return { success: true, pasted: false, reason: "target-changed" };
-        }
         try {
+          const pid = await target?.ready;
+          if (!pid || !(await valid())) return refuse("target-changed");
           const delivery = await this.clipboardManager.pasteText(
             raw === true ? text : applySmartSpacing(text),
             {
@@ -4987,16 +4994,16 @@ class IPCHandlers {
             }
           );
           if (delivery.pasted === false) {
-            return { success: true, pasted: false, reason: delivery.reason };
+            return refuse(delivery.reason);
           }
           const confirmed = await delivery.deliveryConfirmed;
-          return confirmed
-            ? { success: true, pasted: true }
-            : { success: true, pasted: false, reason: "paste-unconfirmed" };
-        } catch {
-          return { success: true, pasted: false, reason: "paste-unconfirmed" };
+          return confirmed ? { success: true, pasted: true } : refuse("paste-unconfirmed");
+        } catch (error) {
+          return refuse(
+            error?.code === "PASTE_TARGET_CHANGED" ? "target-changed" : "paste-unconfirmed"
+          );
         } finally {
-          target.close();
+          target?.close();
         }
       }
       const targetPid = this.textEditMonitor?.lastTargetPid || null;

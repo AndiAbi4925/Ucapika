@@ -350,6 +350,36 @@ test("completed batch and streaming dictations are saved when automatic paste is
   assert.equal(h.manager.saves, 2);
 });
 
+test("guarded Mac dictation distinguishes missing Accessibility from a changed cursor", async (t) => {
+  const h = await mount(t);
+  h.api.product = "ucapika";
+  h.api.getPlatform = () => "darwin";
+  h.settings.setState({ autoPasteEnabled: true });
+  const complete = (reason) =>
+    React.act(async () => {
+      h.manager.safePaste = async () => ({ pasted: false, reason });
+      await h.manager.callbacks.onTranscriptionComplete({ success: true, text: finalText });
+    });
+
+  await complete("accessibility-missing");
+  const permissionCard = h.toasts.at(-1);
+  assert.equal(permissionCard.title, "Accessibility access needed");
+  assert.deepEqual(
+    permissionCard.actions.map((action) => action.icon),
+    ["settings", "copy", "transcript"]
+  );
+  assert.deepEqual(h.writes, []);
+  permissionCard.actions[2].onClick();
+  assert.deepEqual(h.shown, [finalText]);
+
+  await complete("target-changed");
+  assert.equal(h.toasts.at(-1).title, "Dictation ready to copy");
+  assert.deepEqual(
+    h.toasts.at(-1).actions.map((action) => action.icon),
+    ["copy", "transcript"]
+  );
+});
+
 async function clipboardFallback(t) {
   const h = await mount(t);
   globalThis.window.localStorage.setItem("accessibilitySkipped", "true");

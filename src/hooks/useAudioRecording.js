@@ -455,6 +455,16 @@ export const useAudioRecording = (toast, options = {}) => {
     }) => {
       const errorGeneration = ++dictationErrorGenerationRef.current;
       const isCurrent = () => errorGeneration === dictationErrorGenerationRef.current;
+      const viewTranscript = (text) => ({
+        label: t("hooks.audioRecording.errorActions.viewTranscript"),
+        icon: "transcript",
+        dismissOnClick: false,
+        onClick: () => {
+          if (!isCurrent()) return;
+          dismissDictationError?.();
+          onShowTranscriptRef.current?.(text);
+        },
+      });
       onDictationError?.();
       if (code === "ACCESSIBILITY_PERMISSION_REQUIRED") {
         let settingsOpening = false;
@@ -485,6 +495,7 @@ export const useAudioRecording = (toast, options = {}) => {
                   code,
                   settingsLaunchFailed: true,
                   clipboardFallback,
+                  manualDelivery,
                 });
               }
             },
@@ -516,6 +527,7 @@ export const useAudioRecording = (toast, options = {}) => {
               if (isCurrent()) return copied;
             },
           });
+          if (manualDelivery) actions.push(viewTranscript(transcript));
         }
         toast({
           title,
@@ -596,13 +608,7 @@ export const useAudioRecording = (toast, options = {}) => {
             },
           });
         }
-        actions.push({
-          label: t("hooks.audioRecording.errorActions.viewTranscript"),
-          icon: "transcript",
-          onClick: () => {
-            onShowTranscriptRef.current?.(recoverableTranscript);
-          },
-        });
+        actions.push(viewTranscript(recoverableTranscript));
       }
 
       toast({
@@ -1006,13 +1012,18 @@ export const useAudioRecording = (toast, options = {}) => {
               generation === dictationErrorGenerationRef.current
             ) {
               window.electronAPI?.hideDictationPreview?.();
+              const needsAccessibility = pasteOutcome.reason === "accessibility-missing";
               showDictationError({
-                title: "Dictation ready to copy",
-                description:
-                  pasteOutcome.reason === "target-changed"
+                title: needsAccessibility
+                  ? "Accessibility access needed"
+                  : "Dictation ready to copy",
+                description: needsAccessibility
+                  ? "Allow Ucapika under Privacy & Security → Accessibility to insert at the cursor. After an app update, remove its old entry and add Ucapika again if it’s already enabled."
+                  : pasteOutcome.reason === "target-changed"
                     ? "Ucapika couldn’t verify the original cursor position."
                     : "Ucapika couldn’t confirm that the app received the text.",
                 transcript: result.text,
+                code: needsAccessibility ? "ACCESSIBILITY_PERMISSION_REQUIRED" : undefined,
                 manualDelivery: true,
               });
             } else if (

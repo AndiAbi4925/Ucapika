@@ -56,3 +56,18 @@ test("invalid native replies and cancellation never approve automatic insertion"
   cancelled.target.close();
   assert.equal(await result, false);
 });
+
+test("native reports revoked Accessibility both before capture and during revalidation", async () => {
+  const untrusted = openProbe();
+  untrusted.child.stdout.write("ACCESSIBILITY_REQUIRED\n");
+  assert.equal(await untrusted.target.ready, null);
+  assert.equal(untrusted.target.failureReason, "accessibility-missing");
+
+  const revoked = openProbe();
+  revoked.child.stdout.write("READY 765\n");
+  assert.equal(await revoked.target.ready, 765);
+  revoked.child.stdin.on("data", () => revoked.child.stdout.write("ACCESSIBILITY_REQUIRED\n"));
+  assert.equal(await revoked.target.verify(), false);
+  assert.equal(revoked.target.failureReason, "accessibility-missing");
+  revoked.target.close();
+});

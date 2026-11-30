@@ -1167,7 +1167,7 @@ class ClipboardManager {
         if (options.isCancelled?.()) throw pasteCancelledError();
 
         if (!hasPermissions) {
-          if (guardedMacPaste) return { pasted: false, reason: "target-unavailable" };
+          if (guardedMacPaste) return { pasted: false, reason: "accessibility-missing" };
           if (fastPasteHoldsTranscript) clipboard.writeText(text);
           this.safeLog("⚠️ No accessibility permissions - text copied to clipboard only");
           if (allowClipboardFallback) {
@@ -1430,7 +1430,13 @@ class ClipboardManager {
               resolve({ restoreComplete: Promise.resolve() });
             }
           } else if (guarded) {
-            declineGuardedPaste(code === 4 ? "target-changed" : "target-unavailable");
+            const reason =
+              code === 2
+                ? "accessibility-missing"
+                : code === 4
+                  ? "target-changed"
+                  : "target-unavailable";
+            declineGuardedPaste(reason);
           } else if (useFastPaste && code === 3) {
             keepTranscript();
             this.safeLog("CGEvent paste could not resolve the active keyboard layout", {
