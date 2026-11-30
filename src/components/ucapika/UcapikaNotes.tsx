@@ -237,7 +237,12 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
         </div>
         <label className="uc-field">
           Search notes
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <input
+            dir="auto"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </label>
         {spaceId == null && !error && <p role="status">Loading notes…</p>}
         {spaceId != null && visibleNotes.length === 0 && (
@@ -284,6 +289,7 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
             <label className="uc-field">
               Title
               <input
+                dir="auto"
                 ref={titleInput}
                 placeholder="Untitled note"
                 value={editor.title}
@@ -294,6 +300,7 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
             <label className="uc-field uc-notes-content">
               Note
               <textarea
+                dir="auto"
                 value={editor.content}
                 disabled={busy || confirming}
                 onChange={(event) => change("content", event.target.value)}

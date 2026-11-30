@@ -201,6 +201,7 @@ export function UcapikaHistory({ onSaveAsNote, recordingEnabled = true }: Ucapik
           <label className="uc-field uc-history-search">
             Search dictations
             <input
+              dir="auto"
               type="search"
               value={query}
               onChange={(event) => {

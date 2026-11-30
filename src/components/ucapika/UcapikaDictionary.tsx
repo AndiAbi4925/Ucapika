@@ -59,6 +59,7 @@ export function UcapikaDictionary() {
           <label className="uc-field">
             {editing === null ? "New term" : "Edit term"}
             <input
+              dir="auto"
               className="uc-text-input"
               value={draft}
               onChange={(event) => {
@@ -87,6 +88,7 @@ export function UcapikaDictionary() {
         <label className="uc-field">
           Search vocabulary
           <input
+            dir="auto"
             className="uc-text-input"
             type="search"
             value={query}

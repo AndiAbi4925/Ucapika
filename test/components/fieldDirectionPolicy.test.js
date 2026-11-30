@@ -144,6 +144,11 @@ const EXPECTED_NATIVE_FIELD_DIRECTIONS = {
   // A skill's description is prose; the file pickers are hidden.
   "src/components/skills/CreateSkillScreen.tsx": ["auto", "inherit"],
   "src/components/skills/UploadSkillsScreen.tsx": ["inherit"],
+  "src/components/ucapika/UcapikaDictionary.tsx": ["auto", "auto"],
+  "src/components/ucapika/UcapikaHistory.tsx": ["auto"],
+  "src/components/ucapika/UcapikaNotes.tsx": ["auto", "auto", "auto"],
+  "src/components/ucapika/UcapikaStartup.tsx": ["inherit"],
+  "src/components/ucapika/UcapikaWindow.tsx": ["inherit", "inherit", "inherit"],
   "src/components/ui/EmojiPicker.tsx": ["auto"],
   "src/components/ui/LanguageSelector.tsx": ["auto"],
   // A skill's instructions: Markdown prose in any script.
