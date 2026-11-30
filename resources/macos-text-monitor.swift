@@ -170,6 +170,13 @@ func watchDictationTarget(ownerPid: pid_t) {
     }
     let pid = application.processIdentifier
     let app = AXUIElementCreateApplication(pid)
+    // Chromium advertises a writable AXSelectedText even when the setter is a no-op.
+    let chromiumIdentifiers = [
+        "com.google.chrome", "org.chromium.chromium", "com.brave.browser", "com.microsoft.edgemac",
+        "company.thebrowser.browser", "company.thebrowser.dia", "com.vivaldi.vivaldi",
+        "com.operasoftware.opera", "ai.perplexity.comet",
+    ]
+    let chromium = chromiumIdentifiers.contains { bundle == $0 || bundle.hasPrefix($0 + ".") }
     AXUIElementSetMessagingTimeout(app, 0.25)
     guard let window = accessibilityElement(app, kAXFocusedWindowAttribute),
           let field = accessibilityElement(app, kAXFocusedUIElementAttribute),
@@ -209,7 +216,7 @@ func watchDictationTarget(ownerPid: pid_t) {
         let range = NSRange(location: caret, length: 0)
         let deadline = ProcessInfo.processInfo.systemUptime + 1.1
         var writable = DarwinBoolean(false)
-        if AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &writable) == .success,
+        if !chromium, AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &writable) == .success,
            writable.boolValue {
             guard sameField(), isEditableTextElement(field), collapsedCaret(field) == caret,
                   accessibilityValue(field, kAXValueAttribute) as? String == original else { return "UNAVAILABLE" }
