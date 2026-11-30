@@ -16,7 +16,7 @@ function arbitration() {
     const filename = path.join(sourceRoot, "src/helpers", `${name}.js`);
     const loaded = new Module(filename, module);
     loaded.require = (request) => {
-      if (["./dictationLifecycle", "./ipcSender"].includes(request))
+      if (["./dictationLifecycle", "./ipcSender", "./macosDictationTarget"].includes(request))
         return require(path.join(sourceRoot, "src/helpers", request));
       if (request === "url") return require(request);
       if (request === "./dragManager")
@@ -32,6 +32,7 @@ function arbitration() {
   const { AgentWindowManager } = load("agentWindowManager");
   const main = Object.assign(Object.create(WindowManager.prototype), {
     _dictationLifecycleState: "idle",
+    _dictationLimitTimers: [],
     _dictationAttempt: null,
     _isDictatingToggle: false,
   });
