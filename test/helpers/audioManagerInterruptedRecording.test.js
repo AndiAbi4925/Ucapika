@@ -375,7 +375,7 @@ test("Ucapika keeps the recording reservation through delayed result delivery", 
     localTranscriptionProvider: "whisper",
     whisperModel: "base",
   });
-  window.electronAPI.product = "ucapika";
+  globalThis.window.electronAPI.product = "ucapika";
   const enteredDelivery = deferred();
   const delivered = deferred();
   const states = [];
