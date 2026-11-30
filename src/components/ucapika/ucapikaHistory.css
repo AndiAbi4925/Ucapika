@@ -16,10 +16,10 @@
 }
 
 .uc-history-search input {
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-strong);
+  background: var(--uc-paper);
+  border: 1px solid var(--uc-control);
   border-radius: 7px;
-  color: var(--text-primary);
+  color: var(--uc-ink);
   font: inherit;
   font-size: 14px;
   min-height: 34px;
@@ -38,7 +38,7 @@
 }
 
 .uc-history-day + .uc-history-day {
-  border-top: 1px solid var(--border-primary);
+  border-top: 1px solid var(--uc-line);
   padding-top: 15px;
 }
 
@@ -47,7 +47,7 @@
 }
 
 .uc-history-status h3 {
-  color: var(--viz-teal-deep);
+  color: var(--uc-focus);
   font-size: 12px;
   font-weight: 650;
   margin: 0 0 7px;
@@ -62,8 +62,8 @@
 }
 
 .uc-history-confirm {
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-strong);
+  background: var(--uc-page);
+  border: 1px solid var(--uc-control);
   border-radius: 7px;
   display: grid;
   gap: 8px;
@@ -77,13 +77,13 @@
 
 .uc-history-pagination {
   align-items: center;
-  border-top: 1px solid var(--border-primary);
+  border-top: 1px solid var(--uc-line);
   justify-content: space-between;
   padding-top: 10px;
 }
 
 .uc-history-view :focus-visible {
-  outline: 2px solid var(--viz-teal-deep);
+  outline: 2px solid var(--uc-focus);
   outline-offset: 2px;
 }
 

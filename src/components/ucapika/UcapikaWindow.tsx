@@ -755,7 +755,7 @@ export function UcapikaWindow() {
                   ],
                   ["Electron", "MIT", "https://github.com/electron/electron/blob/main/LICENSE"],
                   [
-                    "Inter and Instrument Serif",
+                    "Inter and Nunito",
                     "SIL Open Font License 1.1",
                     "https://openfontlicense.org/open-font-license-official-text/",
                   ],

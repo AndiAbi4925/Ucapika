@@ -1,39 +1,62 @@
 :root {
-  /* === Surfaces & Backgrounds === */
-  --bg-shell: #F3EFEA;             /* Outer app frame / sidebar canvas (Warm Alabaster) */
-  --bg-canvas: #FCFBF9;            /* Main inset content sheet (Warm Ivory) */
-  --bg-surface-subtle: #F7F4EF;    /* Bento cards, nested containers, modal sidebar (Warm Stone) */
-  --bg-surface-hover: #EFECE6;     /* Subtle row hover fill */
-  --bg-surface-active: #EBE5DC;    /* Active sidebar nav item & selected row fill (Warm Oat) */
-  --bg-surface-pure: #FFFFFF;      /* High-contrast pills on dark banners & modal sheet */
+  --uc-color-paper-white: #ffffff;
+  --uc-color-eager-green: #58cc02;
+  --uc-color-storybook-green: #d7ffb8;
+  --uc-color-spark-blue: #1cb0f6;
+  --uc-color-fresh-leaf: #a5ed6e;
+  --uc-color-night-ink: #000437;
+  --uc-color-charcoal: #4b4b4b;
+  --uc-color-pencil-gray: #777777;
+  --uc-color-faded-gray: #afafaf;
+  --uc-color-mist: #f7faf4;
+  --uc-color-muted-ink: #535d55;
+  --uc-color-panel-line: #dce6d6;
+  --uc-color-control-line: #75836e;
+  --uc-color-pressed-green: #47b300;
+  --uc-color-pine-ink: #28550e;
+  --uc-color-blue-ink: #00688e;
+  --uc-color-blue-wash: #e8f7fe;
+  --uc-color-warning-ink: #704b0a;
+  --uc-color-warning-wash: #fff3d8;
+  --uc-color-error-ink: #932d37;
+  --uc-color-error-wash: #fcecee;
+  --uc-color-wire-fill: #f3f5f1;
+  --uc-color-wire-line: #d5ddd2;
 
-  /* === Borders & Hairlines === */
-  --border-primary: #E5DFD5;       /* Main card & inset container 1px border */
-  --border-subtle: #ECE7DF;        /* Internal list dividers & horizontal rules */
-  --border-strong: #D5CEC2;        /* Keycaps, input outlines, progress tracks */
-  --border-accent-amber: #F39C38;  /* Highlighted callout / active tour card stroke */
+  --uc-paper: var(--uc-color-paper-white);
+  --uc-page: var(--uc-color-mist);
+  --uc-ink: var(--uc-color-night-ink);
+  --uc-body: var(--uc-color-charcoal);
+  --uc-muted: var(--uc-color-muted-ink);
+  --uc-line: var(--uc-color-panel-line);
+  --uc-control: var(--uc-color-control-line);
+  --uc-lime: var(--uc-color-eager-green);
+  --uc-lime-pressed: var(--uc-color-pressed-green);
+  --uc-tint: var(--uc-color-storybook-green);
+  --uc-leaf: var(--uc-color-fresh-leaf);
+  --uc-focus: var(--uc-color-blue-ink);
+  --uc-sky: var(--uc-color-spark-blue);
+  --uc-info-bg: var(--uc-color-blue-wash);
+  --uc-positive: var(--uc-color-pine-ink);
+  --uc-warning: var(--uc-color-warning-ink);
+  --uc-warning-bg: var(--uc-color-warning-wash);
+  --uc-danger: var(--uc-color-error-ink);
+  --uc-danger-bg: var(--uc-color-error-wash);
+  --uc-wire: var(--uc-color-wire-fill);
+  --uc-wire-line: var(--uc-color-wire-line);
 
-  /* === Typography & Ink === */
-  --text-primary: #1C1B19;         /* Primary headings, active tabs, core body copy */
-  --text-secondary: #6B665E;       /* Descriptions, inactive tabs, subtitles */
-  --text-muted: #8E887E;           /* Timestamps, metadata, uppercase kickers */
-  --text-inverse: #FFFFFF;         /* Text over dark buttons & blurred photo banners */
-  --text-inverse-muted: rgba(255, 255, 255, 0.82);
-
-  /* === Brand & Semantic Accents === */
-  --accent-obsidian: #1A1918;      /* Primary dark action buttons ("Start", "Create New", "Add new") */
-  --accent-obsidian-hover: #2F2D2A;
-  --accent-amber: #F59B32;         /* Warm high-priority CTA ("Upgrade to Pro", "Create report") */
-  --accent-amber-hover: #E68A20;
-  --accent-amber-border: #D9821E;
-  --accent-peach-tint: #F6E8D5;    /* Soft secondary pill button fill */
-
-  /* === Data Visualization & Status === */
-  --viz-teal-deep: #185A58;        /* Primary chart bar, active gauge arc, progress fill */
-  --viz-teal-mid: #439A91;         /* Secondary chart bar, medium streak */
-  --viz-mint-soft: #BFEAE3;        /* Completed checklist circle, light streak */
-  --viz-empty: #E8E3DB;            /* Inactive heatmap cell & empty progress track */
-  --status-info-bar: #0EA5E9;      /* 3px vertical indicator pill for calendar events */
-  --badge-lavender-bg: #F3E8FF;    /* Soft "Beta" tag background */
-  --badge-lavender-text: #7E22CE;  /* Soft "Beta" tag text */
+  --uc-space-4: 4px;
+  --uc-space-8: 8px;
+  --uc-space-12: 12px;
+  --uc-space-16: 16px;
+  --uc-space-24: 24px;
+  --uc-space-32: 32px;
+  --uc-space-40: 40px;
+  --uc-space-48: 48px;
+  --uc-radius-control: 12px;
+  --uc-radius-card: 24px;
+  --uc-radius-pill: 100px;
+  --uc-touch: 44px;
+  --uc-display: "Ucapika Nunito", system-ui, sans-serif;
+  --uc-ui: "Ucapika Inter", system-ui, sans-serif;
 }
