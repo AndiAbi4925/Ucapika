@@ -485,7 +485,7 @@ class TextEditMonitor extends EventEmitter {
     }
 
     debugLogger.debug("[TextEditMonitor] Spawning monitor", {
-      textPreview: originalText.substring(0, 80),
+      textLength: originalText.length,
     });
 
     this.process = spawn(command, args, {
@@ -625,7 +625,7 @@ class TextEditMonitor extends EventEmitter {
 
     debugLogger.debug("[TextEditMonitor] macOS native: starting", {
       targetPid,
-      textPreview: originalText.substring(0, 80),
+      textLength: originalText.length,
     });
 
     await new Promise((r) => setTimeout(r, INITIAL_QUERY_DELAY_MS));
@@ -729,7 +729,7 @@ class TextEditMonitor extends EventEmitter {
 
     debugLogger.debug("[TextEditMonitor] macOS: starting osascript polling", {
       targetPid,
-      textPreview: originalText.substring(0, 80),
+      textLength: originalText.length,
     });
 
     // Delay before querying to let the paste keystroke be processed.
@@ -775,7 +775,7 @@ class TextEditMonitor extends EventEmitter {
 
     this._lastValue = initialValue;
     debugLogger.debug("[TextEditMonitor] macOS: initial value", {
-      valuePreview: initialValue.substring(0, 80),
+      valueLength: initialValue.length,
       attempt,
     });
 
@@ -793,7 +793,7 @@ class TextEditMonitor extends EventEmitter {
       if (currentValue !== this._lastValue) {
         this._lastValue = currentValue;
         debugLogger.debug("[TextEditMonitor] macOS: text changed", {
-          newValuePreview: currentValue.substring(0, 80),
+          newValueLength: currentValue.length,
         });
         this.emit("text-edited", {
           originalText: this.currentOriginalText,

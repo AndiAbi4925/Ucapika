@@ -1763,8 +1763,8 @@ class IPCHandlers {
       const { originalText, newFieldValue } = data;
 
       debugLogger.debug("[AutoLearn] text-edited event", {
-        originalPreview: originalText.substring(0, 80),
-        newValuePreview: newFieldValue.substring(0, 80),
+        originalLength: originalText.length,
+        newValueLength: newFieldValue.length,
       });
 
       this._autoLearnLatestData = { originalText, newFieldValue };
@@ -5085,7 +5085,7 @@ class IPCHandlers {
         setTimeout(() => {
           try {
             debugLogger.debug("[AutoLearn] Starting monitoring", {
-              textPreview: text.substring(0, 80),
+              textLength: text.length,
             });
             this.textEditMonitor.startMonitoring(text, 30000, { targetPid });
           } catch (err) {

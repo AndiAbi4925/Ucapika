@@ -658,7 +658,8 @@ class WhisperManager extends EventEmitter {
 
   async _policyAllowedTranscribeLocalWhisper(audioBlob, options = {}) {
     debugLogger.logWhisperPipeline("transcribeLocalWhisper - start", {
-      options,
+      model: options.model,
+      language: options.language,
       audioBlobType: audioBlob?.constructor?.name,
       audioBlobSize: audioBlob?.byteLength || audioBlob?.size || 0,
       serverAvailable: this.serverManager.isAvailable(),
@@ -847,13 +848,13 @@ class WhisperManager extends EventEmitter {
       debugLogger.logWhisperPipeline("Parsing result (string)", { length: output.length });
       try {
         result = JSON.parse(output);
-      } catch (parseError) {
+      } catch {
         // Try parsing as plain text (non-JSON output)
         const text = this.normalizeWhitespace(output);
         if (text && !this.isBlankAudioMarker(text)) {
           return { success: true, text };
         }
-        throw new Error(`Failed to parse Whisper output: ${parseError.message}`);
+        throw new Error("Failed to parse Whisper output");
       }
     } else if (typeof output === "object" && output !== null) {
       debugLogger.logWhisperPipeline("Parsing result (object)", { keys: Object.keys(output) });

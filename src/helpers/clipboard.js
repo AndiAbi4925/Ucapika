@@ -1154,7 +1154,7 @@ class ClipboardManager {
       } else if (!fastPasteHoldsTranscript) {
         clipboard.writeText(text);
       }
-      this.safeLog("📋 Text copied to clipboard:", text.substring(0, 50) + "...");
+      this.safeLog("Prepared text for paste", { textLength: text.length });
 
       let pasteResult = { restoreComplete: Promise.resolve() };
 

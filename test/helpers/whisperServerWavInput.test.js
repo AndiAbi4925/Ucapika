@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
+const { EventEmitter } = require("node:events");
+const { Readable } = require("node:stream");
 const WhisperServerManager = require("../../src/helpers/whisperServer");
 const { pcm16Mono16kWav } = require("./harness/wavFixtures");
 
@@ -66,4 +68,19 @@ test("any other input still goes through FFmpeg", async (t) => {
   await manager.transcribe(Buffer.from("webm bytes"));
 
   assert.equal(conversions, 1);
+});
+
+test("whisper-server error reporting omits the response body", async (t) => {
+  t.mock.method(http, "request", (_options, onResponse) =>
+    Object.assign(new EventEmitter(), {
+      write() {},
+      end() {
+        onResponse(Object.assign(Readable.from(["private dictation text"]), { statusCode: 422 }));
+      },
+    })
+  );
+  const manager = createManager(0, false);
+  await assert.rejects(manager.transcribe(pcm16Mono16kWav()), {
+    message: "whisper-server returned status 422",
+  });
 });

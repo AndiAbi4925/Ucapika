@@ -127,7 +127,7 @@ function SpeechFallbackSettings() {
   return (
     <Card
       title="Cloud speech fallback"
-      detail="When enabled, a failed on-device transcription can send that recording to OpenAI using your API key."
+      detail="If local transcription fails, Ucapika can send the recording and vocabulary hints to OpenAI using your API key."
     >
       {allowed && <ApiKeyInput apiKey={key} setApiKey={saveKey} label="OpenAI API key" />}
       <button

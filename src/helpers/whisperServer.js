@@ -1038,12 +1038,10 @@ class WhisperServerManager extends EventEmitter {
           `Content-Disposition: form-data; name="prompt"\r\n\r\n` +
           `${initialPrompt}\r\n`
       );
-      // The prompt carries teammates' words, so only its size is logged at info.
       debugLogger.info("Using custom dictionary prompt", {
         promptLength: initialPrompt.length,
         promptTerms: initialPrompt.split(",").filter((term) => term.trim()).length,
       });
-      debugLogger.debug("Custom dictionary prompt", { prompt: initialPrompt });
     }
 
     parts.push(
@@ -1122,18 +1120,17 @@ class WhisperServerManager extends EventEmitter {
               statusCode: res.statusCode,
               elapsed: Date.now() - startTime,
               responseLength: data.length,
-              responsePreview: data.slice(0, 500),
             });
 
             if (res.statusCode !== 200) {
-              reject(new Error(`whisper-server returned status ${res.statusCode}: ${data}`));
+              reject(new Error(`whisper-server returned status ${res.statusCode}`));
               return;
             }
 
             try {
               resolve(JSON.parse(data));
-            } catch (e) {
-              reject(new Error(`Failed to parse whisper-server response: ${e.message}`));
+            } catch {
+              reject(new Error("Failed to parse whisper-server response"));
             }
           });
         }

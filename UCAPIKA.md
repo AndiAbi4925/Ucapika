@@ -48,8 +48,8 @@ The macOS build is ad-hoc signed by default. The Windows installer is unsigned b
 - **Whisper Large v3 Turbo Q5**, 574 MB, is the multilingual default. It uses whisper.cpp and supports Metal acceleration on Apple Silicon. The Base and Tiny models reduce disk and compute use.
 - **Qwen3.5 2B Q4_K_M**, about 1.4 GB, handles text cleanup and selection edits via llama.cpp. It is sized for the M4 Mac’s 16 GB of unified memory. Model files download separately from the app.
 - Settings and history live in Electron’s user-data directory. On macOS that is `~/Library/Application Support/Ucapika` and `~/Library/Application Support/Ucapika-development` for dev mode. On Windows it is `%APPDATA%\Ucapika`. The inherited local model cache is `~/.cache/openwhispr` or `%USERPROFILE%\.cache\openwhispr`.
-- New profiles keep transcript history locally and set audio retention to zero. OpenWhispr’s marketing and product-event collectors are disabled by default. Built-in speech and writing model routing is local.
-- **Cloud speech fallback** in Settings is opt-in. With your own OpenAI key, Ucapika can retry a failed local transcription with OpenAI. Writing assistance continues to use the downloaded local model.
+- New profiles start with History off and audio retention set to zero. OpenWhispr’s marketing and product-event collectors are disabled by default. After the model download, speech recognition and writing assistance run on this device without API keys.
+- **Cloud speech fallback** in Settings is opt-in. With your own OpenAI key, Ucapika can send the recording and vocabulary hints to OpenAI if local transcription fails. Writing assistance continues to use the downloaded local model.
 
 ## Attribution
 

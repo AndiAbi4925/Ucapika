@@ -3541,7 +3541,6 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
     logger.logReasoning("TRANSCRIPTION_RECEIVED", {
       source,
       textLength: normalizedText.length,
-      textPreview: normalizedText.substring(0, 100) + (normalizedText.length > 100 ? "..." : ""),
       timestamp: new Date().toISOString(),
     });
 
@@ -3636,8 +3635,6 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
           logger.logReasoning("REASONING_SUCCESS", {
             resultLength: translatedText.length,
-            resultPreview:
-              translatedText.substring(0, 100) + (translatedText.length > 100 ? "..." : ""),
             processingTime: new Date().toISOString(),
           });
 
@@ -3714,7 +3711,6 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
 
         logger.logReasoning("REASONING_SUCCESS", {
           resultLength: result.length,
-          resultPreview: result.substring(0, 100) + (result.length > 100 ? "..." : ""),
           processingTime: new Date().toISOString(),
         });
 
