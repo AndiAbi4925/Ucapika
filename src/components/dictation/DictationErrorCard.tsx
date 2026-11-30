@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { ASSISTANT_PANEL_SIZE_LIMITS } from "../../helpers/voiceSurfaceGeometry.mjs";
+import { isUcapikaDesktop } from "../../config/ucapikaPreferences";
 import { ToastCard, type ToastCardProps } from "../ui/ToastCard";
 
 type DictationErrorCardProps = Omit<ToastCardProps, "children" | "ref"> & {
@@ -69,5 +70,12 @@ export function DictationErrorCard({
     };
   }, [onPreferredHeightChange]);
 
-  return <ToastCard ref={cardRef} role={role} {...cardProps} />;
+  return (
+    <ToastCard
+      ref={cardRef}
+      role={role}
+      className={isUcapikaDesktop() ? "uc-recovery-card" : undefined}
+      {...cardProps}
+    />
+  );
 }

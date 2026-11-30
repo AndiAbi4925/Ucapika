@@ -17,6 +17,7 @@ export interface ToastCardProps {
   progressDuration?: number;
   progressPaused?: boolean;
   ready?: boolean;
+  className?: string;
   /** "alert" interrupts a screen reader; "status" waits for it to finish speaking. */
   role?: "alert" | "status";
   /** Adds a status icon; a toast that is neither success nor failure has none. */
@@ -79,6 +80,7 @@ function ToastCardAction({
   return (
     <button
       type="button"
+      data-toast-action={primary ? "primary" : "secondary"}
       onClick={() => void handleClick()}
       disabled={pending}
       title={action.iconOnly ? label : undefined}
@@ -147,6 +149,7 @@ export function ToastCard({
   ready = true,
   role = "alert",
   tone,
+  className,
   ref,
 }: ToastCardProps) {
   const { t } = useTranslation();
@@ -165,9 +168,14 @@ export function ToastCard({
         />
       )}
       <div className="min-w-0 flex-1 break-words px-2 py-1">
-        {title && <p className="text-sm font-normal leading-snug text-foreground">{title}</p>}
+        {title && (
+          <p data-toast-title className="text-sm font-normal leading-snug text-foreground">
+            {title}
+          </p>
+        )}
         {description && (
           <p
+            data-toast-description
             className={cn(
               "whitespace-pre-wrap text-[13px] leading-snug text-muted-foreground",
               title && "mt-1"
@@ -208,7 +216,10 @@ export function ToastCard({
         role={role}
         aria-live={role === "alert" ? "assertive" : "polite"}
         data-action-count={actions.length}
-        className="relative max-h-[calc(100vh-1.5rem)] w-full overflow-y-auto rounded-2xl border border-border/50 bg-surface-0 shadow-[var(--shadow-modal)]"
+        className={cn(
+          "relative max-h-[calc(100vh-1.5rem)] w-full overflow-y-auto rounded-2xl border border-border/50 bg-surface-0 shadow-[var(--shadow-modal)]",
+          className
+        )}
       >
         {progressDuration > 0 && (
           // Inset by the card's corner radius, so the timer runs along the straight edge only.
