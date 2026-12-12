@@ -13,7 +13,7 @@ const debugLogger = require("./debugLogger");
 const { killProcess } = require("../utils/process");
 const { isPortAvailable, getAvailableParallelism } = require("../utils/serverUtils");
 const { getSafeTempDir } = require("./safeTempDir");
-const { convertToWav, isPcm16Mono16kWav } = require("./ffmpegUtils");
+const { convertToWav, isPcm16Mono16kWav, isSilentPcm16Wav } = require("./ffmpegUtils");
 const { createAbortError } = require("./abortError");
 const sidecarPidFile = require("./sidecarPidFile");
 const { BIN_SUBDIR: CUDA_BIN_SUBDIR } = require("./whisperCudaManager");
@@ -1001,6 +1001,7 @@ class WhisperServerManager extends EventEmitter {
       }
       finalBuffer = await this._convertToWav(audioBuffer);
     }
+    if (isSilentPcm16Wav(finalBuffer)) return { text: "" };
 
     const boundary = `----WhisperBoundary${Date.now()}`;
     const parts = [];

@@ -296,6 +296,26 @@ function isPcm16Mono16kWav(buffer) {
   );
 }
 
+// Whisper can invent words for digital silence. Ignore metadata and preserve
+// even the quietest nonzero sample. An incomplete chunk is not proof of silence.
+function isSilentPcm16Wav(buffer) {
+  if (!isPcm16Mono16kWav(buffer)) return false;
+  let hasData = false;
+  for (let offset = 12; offset < buffer.length; ) {
+    if (offset + 8 > buffer.length) return false;
+    const size = buffer.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    const end = start + size;
+    if (end > buffer.length) return false;
+    if (buffer.toString("ascii", offset, offset + 4) === "data") {
+      if (size % 2 || buffer.subarray(start, end).some((byte) => byte !== 0)) return false;
+      hasData = true;
+    }
+    offset = end + (size % 2);
+  }
+  return hasData;
+}
+
 function wavToFloat32Samples(wavBuffer) {
   if (!isWavFormat(wavBuffer)) {
     throw new Error("Buffer is not a valid WAV file");
@@ -553,6 +573,7 @@ module.exports = {
   isWavFormat,
   parseWavFormat,
   isPcm16Mono16kWav,
+  isSilentPcm16Wav,
   convertToWav,
   convertBufferToWav,
   convertToMp3,

@@ -4,7 +4,7 @@ const http = require("node:http");
 const { EventEmitter } = require("node:events");
 const { Readable } = require("node:stream");
 const WhisperServerManager = require("../../src/helpers/whisperServer");
-const { pcm16Mono16kWav } = require("./harness/wavFixtures");
+const { insertWavChunk, pcm16Mono16kWav } = require("./harness/wavFixtures");
 
 function startServer(handler) {
   const server = http.createServer(handler);
@@ -55,6 +55,19 @@ test("a 16 kHz mono PCM16 WAV is posted as-is, with no FFmpeg pass", async (t) =
 
   assert.equal(result.text, "hello");
   assert.ok(body.includes(wav), "the WAV bytes reach whisper-server unchanged");
+});
+
+test("decoded digital silence skips Whisper while one quiet sample still reaches it", async (t) => {
+  let requests = 0;
+  const manager = createManager(await serveTranscript(t, () => requests++), true);
+  const silence = insertWavChunk(pcm16Mono16kWav([0, 0]), "JUNK", Buffer.from("tag"), 36);
+  manager._convertToWav = async () => silence;
+
+  assert.deepEqual(await manager.transcribe(silence), { text: "" });
+  assert.deepEqual(await manager.transcribe(Buffer.from("encoded clip")), { text: "" });
+  assert.equal(requests, 0);
+  assert.equal((await manager.transcribe(pcm16Mono16kWav([0, 1, 0]))).text, "hello");
+  assert.equal(requests, 1);
 });
 
 test("any other input still goes through FFmpeg", async (t) => {
