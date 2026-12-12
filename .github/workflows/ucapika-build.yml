@@ -68,6 +68,40 @@ jobs:
           WIN_CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || '' }}
           WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: npm run build:${{ matrix.platform }}
+      - name: Launch the app from the macOS installer
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=(dist/*.dmg)
+          test "${#images[@]}" -eq 1
+          mount_dir="$(mktemp -d "$RUNNER_TEMP/ucapika-dmg.XXXXXX")"
+          install_dir="$(mktemp -d "$RUNNER_TEMP/ucapika-app.XXXXXX")"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "${images[0]}"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          ditto "$mount_dir/Ucapika.app" "$install_dir/Ucapika.app"
+          codesign --verify --deep --strict "$install_dir/Ucapika.app"
+          node scripts/smoke-ucapika-install.mjs "$install_dir/Ucapika.app/Contents/MacOS/Ucapika"
+      - name: Install, launch, and uninstall the Windows app
+        if: matrix.platform == 'win'
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem dist -Filter '*.exe' -File)
+          if ($installers.Count -ne 1) { throw "Expected one Windows installer" }
+          $directory = Join-Path $env:RUNNER_TEMP 'Ucapika-QA'
+          $setup = Start-Process $installers[0].FullName -ArgumentList '/S', '/currentuser', "/D=$directory" -PassThru
+          if (-not $setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw "NSIS installation failed" }
+          $app = Join-Path $directory 'Ucapika.exe'
+          if (-not (Test-Path -LiteralPath $app)) { throw "Installed Ucapika.exe is missing" }
+          node scripts/smoke-ucapika-install.mjs "$app"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $uninstaller = Get-ChildItem $directory -Filter 'Uninstall*.exe' -File | Select-Object -First 1
+          if (-not $uninstaller) { throw "Uninstaller is missing" }
+          $remove = Start-Process $uninstaller.FullName -ArgumentList '/S' -PassThru
+          if (-not $remove.WaitForExit(120000) -or $remove.ExitCode -ne 0) { throw "NSIS uninstallation failed" }
+          $deadline = (Get-Date).AddSeconds(45)
+          while ((Test-Path -LiteralPath $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path -LiteralPath $app) { throw "Uninstaller left Ucapika.exe behind" }
       - uses: actions/upload-artifact@v7
         with:
           name: Ucapika-${{ matrix.platform }}-${{ matrix.arch }}
