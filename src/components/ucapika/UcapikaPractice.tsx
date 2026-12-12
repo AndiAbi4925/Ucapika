@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isEmptyRecording } from "../../helpers/recordingGuard";
 
 const MAX_PRACTICE_MS = 20_000;
 
@@ -103,7 +104,7 @@ export function UcapikaPractice({
         try {
           const audio = await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer();
           if (!current()) return;
-          if (!audio.byteLength) {
+          if (isEmptyRecording(audio.byteLength)) {
             fail("No audio was captured. Speak for a few seconds and try again.");
             return;
           }
