@@ -25,7 +25,7 @@ export function useUcapikaMicrophone(deviceId: string) {
   useEffect(() => {
     if (!testing) return;
     let stopped = false;
-    let frame = 0;
+    let timer = 0;
     let stream: MediaStream | undefined;
     let context: AudioContext | undefined;
     setLevel(0);
@@ -40,6 +40,11 @@ export function useUcapikaMicrophone(deviceId: string) {
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
+        stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+          if (stopped) return;
+          setTesting(false);
+          setError("The microphone disconnected. Choose another input and try again.");
+        }, { once: true });
         context = new AudioContext();
         const analyser = context.createAnalyser();
         context.createMediaStreamSource(stream).connect(analyser);
@@ -48,12 +53,12 @@ export function useUcapikaMicrophone(deviceId: string) {
           analyser.getFloatTimeDomainData(data);
           const rms = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
           setLevel(Math.min(1, rms * 6));
-          frame = requestAnimationFrame(update);
+          timer = window.setTimeout(update, 80);
         };
         update();
-      } catch (reason) {
+      } catch {
         if (!stopped) {
-          setError(reason instanceof Error ? reason.message : "Microphone unavailable.");
+          setError("Check microphone access and your selected input, then try again.");
           setTesting(false);
         }
       }
@@ -61,7 +66,7 @@ export function useUcapikaMicrophone(deviceId: string) {
     void measureInput();
     return () => {
       stopped = true;
-      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
       stream?.getTracks().forEach((track) => track.stop());
       void context?.close();
     };

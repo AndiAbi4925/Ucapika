@@ -267,7 +267,12 @@ export function UcapikaWindow() {
         if (pending && active) setSection("Settings");
       })
       .catch(() => {});
-    const permissionTimer = window.setInterval(refreshPermissions, 1500);
+    const refreshVisible = () => {
+      if (!document.hidden) refreshPermissions();
+    };
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
+    navigator.mediaDevices?.addEventListener("devicechange", refreshVisible);
     const stop = [
       api.onTranscriptionAdded?.(refreshHistory),
       api.onTranscriptionUpdated?.(refreshHistory),
@@ -277,7 +282,9 @@ export function UcapikaWindow() {
     ];
     return () => {
       active = false;
-      window.clearInterval(permissionTimer);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      navigator.mediaDevices?.removeEventListener("devicechange", refreshVisible);
       stop.forEach((cleanup) => cleanup?.());
     };
   }, [api]);

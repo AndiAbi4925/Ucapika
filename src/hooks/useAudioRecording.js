@@ -1475,7 +1475,7 @@ export const useAudioRecording = (toast, options = {}) => {
   );
 
   useEffect(() => {
-    if (!isRecording) return undefined;
+    if (!isRecording || !onDemoEvent) return undefined;
 
     const reportAudioLevel = () => {
       const level = getAudioLevel();
@@ -1486,7 +1486,7 @@ export const useAudioRecording = (toast, options = {}) => {
     reportAudioLevel();
     const interval = setInterval(reportAudioLevel, DEMO_AUDIO_LEVEL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [getAudioLevel, isRecording]);
+  }, [getAudioLevel, isRecording, onDemoEvent]);
 
   useEffect(
     () =>
