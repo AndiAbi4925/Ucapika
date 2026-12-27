@@ -32,6 +32,7 @@ import { UcapikaHistory } from "./UcapikaHistory";
 import { UcapikaNotes } from "./UcapikaNotes";
 import { UcapikaPractice } from "./UcapikaPractice";
 import { UcapikaStartup } from "./UcapikaStartup";
+import { useSpeechRoute, SpeechChoice, PendingRecordings } from "./UcapikaCloud";
 import "./ucapika.css";
 
 const isMac = getPlatform() === "darwin";
@@ -148,7 +149,12 @@ function SpeechFallbackSettings() {
 export function UcapikaWindow() {
   useControlPanelWindowDrag(true);
   const api = window.electronAPI;
+  const route = useSpeechRoute();
   const [section, setSection] = useState<Section>("Home");
+  const [destination, setDestination] = useState(
+    () => localStorage.getItem("ucapikaDestination") || "dictate"
+  );
+  const hidden = useSettingsStore((state) => state.floatingIconAutoHide);
   const settingsTarget = useRef<"models" | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const practiceButton = useRef<HTMLButtonElement>(null);
@@ -180,6 +186,7 @@ export function UcapikaWindow() {
   const autoPasteEnabled = useSettingsStore((state) => state.autoPasteEnabled);
   const activationMode = useSettingsStore((state) => state.activationMode);
   const models = useUcapikaModels(model);
+  const speechReady = route.enabled ? route.available : models.speech.ready;
   const mic = useUcapikaMicrophone(selectedMic);
   const setTesting = mic.setTesting;
   const historyPreference = (
@@ -195,15 +202,19 @@ export function UcapikaWindow() {
     </label>
   );
   async function saveDictationNote(text: string) {
-    if (savingNote.current) return;
+    if (savingNote.current) return false;
     savingNote.current = true;
     setSaveNoteError("");
     try {
-      setOpenNoteId(await saveUcapikaDictationNote(text));
+      const id = await saveUcapikaDictationNote(text);
+      localStorage.setItem("ucapikaNewestNote", String(id));
+      setOpenNoteId(id);
       setNotesVisited(true);
       setSection("Notes");
+      return true;
     } catch {
-      setSaveNoteError("Could not save this note. Your dictation is still in History.");
+      setSaveNoteError("Couldn’t save this note. Copy the text and try again.");
+      return false;
     } finally {
       savingNote.current = false;
     }
@@ -257,6 +268,24 @@ export function UcapikaWindow() {
     });
     refreshPermissions();
     refreshHistory();
+    const openNewest = () => {
+      const id = Number(localStorage.getItem("ucapikaNewestNote"));
+      if (!id || localStorage.getItem(startKey) !== "true") return;
+      void api
+        .getNote(id)
+        .then((note) => {
+          if (!active || !note || note.deleted_at) return;
+          setOpenNoteId(id);
+          setNotesVisited(true);
+          setSection("Notes");
+        })
+        .catch(() => {});
+    };
+    openNewest();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "ucapikaNewestNote") openNewest();
+    };
+    window.addEventListener("storage", onStorage);
     const showSettings = () => {
       if (active) setSection("Settings");
       void api.getPendingSettingsSection?.().catch(() => {});
@@ -279,9 +308,11 @@ export function UcapikaWindow() {
       api.onTranscriptionDeleted?.(refreshHistory),
       api.onTranscriptionsCleared?.(refreshHistory),
       api.onShowSettings?.(showSettings),
+      api.onUcapikaWake?.(refreshPermissions),
     ];
     return () => {
       active = false;
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);
       navigator.mediaDevices?.removeEventListener("devicechange", refreshVisible);
@@ -316,7 +347,15 @@ export function UcapikaWindow() {
     try {
       const response = await api?.requestMicrophoneAccess?.();
       if (response?.granted) setMicAllowed(true);
-      else if (isMac) await api?.openMicrophoneSettings?.();
+      else {
+        setMicAllowed(false);
+        setPermissionError(
+          isMac
+            ? "Allow Ucapika in Privacy & Security → Microphone, then return here."
+            : "Turn on microphone access for desktop apps in Windows Settings → Privacy & security → Microphone."
+        );
+        if (isMac) await api?.openMicrophoneSettings?.();
+      }
     } catch {
       setPermissionError("Open System Settings to enable microphone access.");
     }
@@ -358,14 +397,14 @@ export function UcapikaWindow() {
   }
 
   const permissions = (
-    <Card title="Permissions">
+    <Card title="Microphone access">
       <div className="uc-permission-row">
         <span className="uc-permission-icon">
           <Mic size={20} aria-hidden="true" />
         </span>
         <div>
-          <strong>Microphone</strong>
-          <p>Capture your voice while you dictate.</p>
+          <strong>Voice input</strong>
+          <p>Ucapika uses the microphone when you record or test your input.</p>
         </div>
         {micAllowed ? (
           <span className="uc-ready">
@@ -377,14 +416,14 @@ export function UcapikaWindow() {
           </button>
         )}
       </div>
-      {isMac && (
+      {isMac && section === "Settings" && (
         <div className="uc-permission-row">
           <span className="uc-permission-icon">
             <ShieldCheck size={20} aria-hidden="true" />
           </span>
           <div>
             <strong>Accessibility</strong>
-            <p>Verify where to insert text in your writing app.</p>
+            <p>Optional. Allow Ucapika to insert text in the app you’re using.</p>
           </div>
           {accessAllowed ? (
             <span className="uc-ready">
@@ -422,22 +461,27 @@ export function UcapikaWindow() {
         </label>
         <ModelDownload {...models.speech} download={() => void models.downloadSpeech()} />
       </Card>
-      <Card title="Writing assistance" detail="Qwen3.5 2B Q4 · 1.4 GB for cleanup and voice edits.">
-        <ModelDownload {...models.text} download={() => void models.downloadText()} />
-        {models.text.ready && (
-          <div className="uc-check">
-            <button
-              className="uc-button"
-              type="button"
-              role="switch"
-              aria-checked={cleanupEnabled}
-              onClick={() => useSettingsStore.getState().setUseCleanupModel(!cleanupEnabled)}
-            >
-              Clean up dictation {cleanupEnabled ? "on" : "off"}
-            </button>
-          </div>
-        )}
-      </Card>
+      {section === "Settings" && (
+        <Card
+          title="Writing assistance"
+          detail="Qwen3.5 2B Q4 · 1.4 GB for cleanup and voice edits."
+        >
+          <ModelDownload {...models.text} download={() => void models.downloadText()} />
+          {models.text.ready && (
+            <div className="uc-check">
+              <button
+                className="uc-button"
+                type="button"
+                role="switch"
+                aria-checked={cleanupEnabled}
+                onClick={() => useSettingsStore.getState().setUseCleanupModel(!cleanupEnabled)}
+              >
+                Clean up dictation {cleanupEnabled ? "on" : "off"}
+              </button>
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 
@@ -465,7 +509,11 @@ export function UcapikaWindow() {
         </nav>
         <span className="uc-local">
           <ShieldCheck size={16} aria-hidden="true" />
-          {cloudFallbackEnabled ? "Cloud fallback enabled" : "Local by default"}
+          {route.enabled
+            ? "Ucapika AI"
+            : cloudFallbackEnabled
+              ? "Cloud fallback enabled"
+              : "On this device"}
         </span>
       </aside>
       <div className="uc-canvas" ref={canvas}>
@@ -473,34 +521,42 @@ export function UcapikaWindow() {
           <>
             <header className="uc-header">
               <h1>Dictation</h1>
-              <p>Speak wherever you write.</p>
+              <p>
+                {configured
+                  ? "Choose where your words go."
+                  : "Turn speech into text you can edit, copy or save as a note."}
+              </p>
             </header>
+            <PendingRecordings route={route} save={saveDictationNote} />
+            {!configured && <SpeechChoice route={route} />}
             <section className="uc-hero" aria-labelledby="uc-dictation-heading">
               <div className="uc-hero-copy">
                 <h2 id="uc-dictation-heading">
-                  {configured ? dictationHeading : "Make your first dictation"}
+                  {configured ? dictationHeading : "Try a short recording"}
                 </h2>
                 {configured ? (
                   <p>
                     {usesFn && activationMode === "tap" ? (
                       <>
-                        Focus a text field, speak, then double-tap <kbd>Fn</kbd> again to finish.
+                        Press <kbd>Fn</kbd> twice to start and once to stop.
                       </>
                     ) : activationMode === "push" ? (
                       <>
-                        Focus a text field. Hold <kbd>{dictationLabel}</kbd> to speak, then release
-                        it.
+                        Hold <kbd>{dictationLabel}</kbd> to speak, then release it.
                       </>
                     ) : (
                       <>
-                        Focus a text field. Press <kbd>{dictationLabel}</kbd> to start or stop.
+                        Press <kbd>{dictationLabel}</kbd> to start or stop.
                       </>
                     )}
                   </p>
                 ) : (
                   <p>
-                    Set up your microphone and download a speech model. Both local models work
-                    without an API key.
+                    {speechReady
+                      ? "Say a sentence, then stop to review your words."
+                      : route.available
+                        ? "Choose Ucapika AI above or download a speech model below for offline use."
+                        : "Allow microphone access and choose a speech download below. You can also start with a typed note."}
                   </p>
                 )}
                 <div className="uc-actions">
@@ -509,16 +565,38 @@ export function UcapikaWindow() {
                     type="button"
                     ref={practiceButton}
                     aria-expanded={showPractice}
-                    onClick={() => setShowPractice(true)}
+                    onClick={() => {
+                      if (!micAllowed) {
+                        void requestMicrophone();
+                        return;
+                      }
+                      if (!speechReady) {
+                        if(configured || route.enabled) openSettings("models");
+                        else canvas.current?.querySelector("#uc-setup-speech")?.scrollIntoView();
+                        return;
+                      }
+                      setShowPractice(true);
+                    }}
                   >
-                    Try in practice
+                    {!micAllowed
+                      ? "Allow microphone access"
+                      : !speechReady
+                        ? "Choose speech recognition"
+                        : "Try in practice"}
                   </button>
                   <button
                     className="uc-button"
                     type="button"
-                    onClick={() => openSettings("models")}
+                    onClick={() => {
+                      if (configured) {
+                        openSettings("models");
+                        return;
+                      }
+                      setNotesVisited(true);
+                      setSection("Notes");
+                    }}
                   >
-                    Manage models
+                    {configured ? "Speech settings" : "Skip to Notes"}
                   </button>
                 </div>
               </div>
@@ -533,7 +611,10 @@ export function UcapikaWindow() {
             {showPractice && (
               <UcapikaPractice
                 micAllowed={micAllowed}
-                speechReady={models.speech.ready}
+                speechReady={speechReady}
+                cloud={route.enabled}
+                onSave={saveDictationNote}
+                onRecoveryChange={route.refresh}
                 deviceId={selectedMic}
                 model={model}
                 language={bilingual || language === "auto" ? undefined : language}
@@ -543,9 +624,31 @@ export function UcapikaWindow() {
                 }}
               />
             )}
-            {permissions}
+            {!micAllowed && permissions}
+            {saveNoteError && (
+              <p role="alert" className="uc-error">
+                {saveNoteError}
+              </p>
+            )}
             {configured ? (
               <>
+                <label className="uc-field">
+                  When I use the recording shortcut
+                  <select
+                    value={destination}
+                    onChange={(event) => {
+                      setDestination(event.target.value);
+                      localStorage.setItem("ucapikaDestination", event.target.value);
+                    }}
+                  >
+                    <option value="dictate">
+                      {autoPasteEnabled ? "Insert in the focused app" : "Review and copy"}
+                    </option>
+                    <option value="note">
+                      {route.enabled ? "Save a note with a summary" : "Save a note on this device"}
+                    </option>
+                  </select>
+                </label>
                 <section className="uc-history">
                   <h2>Recent dictations</h2>
                   {historyError && <p role="alert">{historyError}</p>}
@@ -595,16 +698,15 @@ export function UcapikaWindow() {
               </>
             ) : (
               <>
-                {modelCards}
+                <div id="uc-setup-speech">{!route.enabled && modelCards}</div>
                 <Card title="History" detail="Save text locally for search and export.">
                   {historyPreference}
                 </Card>
                 <button
                   className="uc-button uc-primary"
                   type="button"
-                  disabled={!models.speech.ready || !micAllowed}
+                  disabled={!speechReady || !micAllowed}
                   onClick={() => {
-                    if (models.text.ready) useSettingsStore.getState().setUseCleanupModel(true);
                     if (!accessAllowed) useSettingsStore.getState().setAutoPasteEnabled(false);
                     localStorage.setItem(startKey, "true");
                     setConfigured(true);
@@ -724,15 +826,34 @@ export function UcapikaWindow() {
                 )}
               </Card>
             </div>
-            <div id="uc-settings-models">{modelCards}</div>
-            <SpeechFallbackSettings />
+            <div id="uc-settings-models">
+              <SpeechChoice route={route} />
+              {modelCards}
+            </div>
+            <details className="uc-advanced">
+              <summary>Advanced · Personal API key</summary>
+              <SpeechFallbackSettings />
+            </details>
             {getPlatform() !== "linux" && api.getAutoStartEnabled && (
               <Card title="Startup">
                 <UcapikaStartup />
               </Card>
             )}
-            <Card title="Privacy and delivery" detail="Ucapika discards audio after processing.">
+            <Card
+              title="Privacy and delivery"
+              detail="Notes stay on this device. Sync is off. Cloud recordings awaiting delivery can be exported or deleted in Dictation."
+            >
               {historyPreference}
+              <label className="uc-check">
+                <input
+                  type="checkbox"
+                  checked={!hidden}
+                  onChange={(e) =>
+                    useSettingsStore.getState().setFloatingIconAutoHide(!e.target.checked)
+                  }
+                />
+                Keep the recorder visible when idle
+              </label>
               <label className="uc-check">
                 <input
                   type="checkbox"
