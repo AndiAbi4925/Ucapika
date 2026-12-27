@@ -194,7 +194,7 @@ export function UcapikaHistory({ onSaveAsNote, recordingEnabled = true }: Ucapik
     <>
       <header className="uc-header">
         <h1>History</h1>
-        {!recordingEnabled && <p>New dictations are no longer saved.</p>}
+        {!recordingEnabled && <p>History is off. Turn it on in Settings to keep future transcripts.</p>}
       </header>
       <section className="uc-history uc-history-view" aria-label="Saved dictations">
         <div className="uc-history-toolbar">

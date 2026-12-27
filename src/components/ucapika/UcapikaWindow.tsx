@@ -274,7 +274,7 @@ export function UcapikaWindow() {
     refreshHistory();
     const openNewest = () => {
       const id = Number(localStorage.getItem("ucapikaNewestNote"));
-      if (!id || localStorage.getItem(startKey) !== "true") return;
+      if (!id) return;
       void api
         .getNote(id)
         .then((note) => {

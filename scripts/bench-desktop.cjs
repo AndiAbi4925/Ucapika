@@ -7,7 +7,10 @@ const path = require("node:path");
 const os = require("node:os");
 const { setTimeout: delay } = require("node:timers/promises");
 const { once } = require("node:events");
-const [target, out, wav, tiny] = process.argv.slice(2);
+const [target, out, input, tiny] = process.argv.slice(2);
+const testPilot = input === "--pilot-test";
+const wav = testPilot ? null : input;
+let pilot;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ucapika-bench-"));
 const profile = path.join(scratch, "profile");
 for (const name of ["profile", "models", "whisper-models", "parakeet-models", "diarization-models"])
@@ -27,6 +30,7 @@ function sample(pid) {
   return { cpu: group.reduce((a, r) => a + r[2], 0), rssKiB: group.reduce((a, r) => a + r[3], 0) };
 }
 async function bench() {
+  if (testPilot) pilot = await require("./smoke-guest-recovery.cjs").fixture();
   const start = performance.now();
   const child = spawn(
     path.resolve(target),
@@ -46,6 +50,10 @@ async function bench() {
         OPENWHISPR_CACHE_ROOT: scratch,
         OPENWHISPR_CHANNEL: "production",
         UCAPIKA_ENABLE_UPDATES: "0",
+        UCAPIKA_PRIVATE_PILOT: "0",
+        UCAPIKA_GUEST_TOKEN: "",
+        UCAPIKA_GOOGLE_CLIENT_ID: "",
+        ...pilot?.env,
         OPENAI_API_KEY: "",
         OPENWHISPR_API_KEY: "",
       },
@@ -72,6 +80,11 @@ async function bench() {
     await panel.locator("nav[aria-label=Primary]").waitFor();
     stats.startMs = Math.round(performance.now() - start);
     const shot = async (name) => panel.screenshot({ path: path.join(out, name + ".png") });
+    if (pilot) {
+      await pilot.verify(panel, shot);
+      stats.recovery = true;
+      return;
+    }
     await delay(4000);
     stats.idle = [];
     for (let i = 0; i < 5; i++) {
@@ -82,10 +95,10 @@ async function bench() {
     const nav = panel.locator("nav[aria-label=Primary]");
     stats.overflow = [];
     const cdp = await context.newCDPSession(panel);
-    for (const width of [960, 680]) {
+    for (const width of wav ? [960, 680] : [960, 680, 480]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", {
         width,
-        height: 640,
+        height: width === 480 ? 480 : 640,
         deviceScaleFactor: width === 680 ? 2 : 1,
         mobile: false,
       });
@@ -158,4 +171,7 @@ bench()
     console.error(e);
     process.exitCode = 1;
   })
-  .finally(() => fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 4 }));
+  .finally(() => {
+    pilot?.close();
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 4 });
+  });
