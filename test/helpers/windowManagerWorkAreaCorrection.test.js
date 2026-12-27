@@ -42,21 +42,30 @@ function nearestDisplay(point) {
   );
 }
 
+const displayEvents = new (require("node:events").EventEmitter)();
+const profile = require("node:fs").mkdtempSync(
+  path.join(require("node:os").tmpdir(), "ucapika-displays-")
+);
+test.after(() => require("node:fs").rmSync(profile, { recursive: true, force: true }));
+
 const originalLoad = Module._load;
 Module._load = function loadWithStubs(request, parent, isMain) {
   if (request === "electron") {
     return {
-      app: { on: () => undefined },
+      app: { on: () => undefined, getPath: () => profile },
       screen: {
         getCursorScreenPoint: () => cursor,
         getDisplayNearestPoint: nearestDisplay,
         getDisplayMatching: (rect) =>
           nearestDisplay({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }),
         getPrimaryDisplay: () => DISPLAYS[1],
-        on: () => undefined,
+        getAllDisplays: () => DISPLAYS,
+        on: displayEvents.on.bind(displayEvents),
+        removeListener: displayEvents.removeListener.bind(displayEvents),
       },
-      BrowserWindow: class {
+      BrowserWindow: class extends require("node:events").EventEmitter {
         constructor({ x, y, width, height }) {
+          super();
           this.bounds = { x, y, width, height };
           this.contentsListeners = new Map();
           this.webContents = {
@@ -180,6 +189,13 @@ test("creating the pill starts watching Plasma, and a change re-anchors it", asy
   await workAreasChanged();
   assert.equal(bottomOf(manager.mainWindow.bounds), PLASMA_WORK_AREAS[35].height - 4);
   assert.equal(agentRefits, 1, "the agent window re-anchors too");
+  const pill = manager.mainWindow;
+  pill.bounds.x = -5000;
+  displayEvents.emit("display-removed");
+  assert.equal(pill.bounds.x, DISPLAYS[0].workArea.x);
+  pill.emit("closed");
+  assert.equal(displayEvents.listenerCount("display-removed"), 0);
+  assert.equal(displayEvents.listenerCount("display-metrics-changed"), 0);
 });
 
 test("work areas that arrive after placement re-anchor an auto-placed pill", async () => {

@@ -108,3 +108,74 @@ test("recorded settings stay fixed from activation through local Whisper and cle
   });
   assert.deepEqual(manager._takePendingResultExtras(), { dictationOutputMode: "clean" });
 });
+
+test("a consented take uses the captured note destination, stops on provider failure and cancels cleanly", async (t) => {
+  const { storage } = installBrowserGlobals(t, {
+    initialStorage: { ucapikaDestination: "note", ucapikaCloud: "true" },
+    window: { electronAPI: { product: "ucapika" } },
+  });
+  const vite = await createRendererServer(t, {
+    mockModules: {
+      "/utils/logger": "export default { debug() {}, info() {}, warn() {}, error() {} };",
+    },
+  });
+  const { default: AudioManager } = await vite.ssrLoadModule("/helpers/audioManager.js");
+  const { default: reasoning } = await vite.ssrLoadModule("/services/ReasoningService.ts");
+  addTeardown(t, () => reasoning.destroy());
+  const { usePolicyStore } = await vite.ssrLoadModule("/stores/policyStore.ts");
+  const { useSettingsStore } = await vite.ssrLoadModule("/stores/settingsStore.ts");
+  usePolicyStore.setState({ status: "unmanaged", policy: null });
+  const results = [],
+    errors = [],
+    calls = [];
+  const manager = Object.assign(Object.create(AudioManager.prototype), {
+    isProcessing: true,
+    _completeActivationCapture: async () => {},
+    _recordDictationCompleted: () => {},
+    _requestStreamingCancellation: () => {},
+    onTranscriptionComplete: (result) => results.push(result),
+    onError: (error) => errors.push(error),
+  });
+  manager._ucapikaTakePreferences = manager.captureUcapikaTakePreferences(
+    useSettingsStore.getState()
+  );
+  storage.setItem("ucapikaDestination", "dictate");
+  const audio = new Blob(["synthetic"]);
+  const run = () => manager.processAudio(audio, { rawWav: audio });
+  window.electronAPI.ucapikaCloud = async (action, data) => {
+    calls.push({ action, data });
+    return { id: "test", text: INDONESIAN, summary: "Ringkasan." };
+  };
+  await run();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].data.note, true);
+  assert.equal(results[0].saveAsLocalNote, true);
+  assert.equal(results[0].summary, "Ringkasan.");
+  assert.equal(results[0].recoveryId, "test");
+  manager.isProcessing = true;
+  window.electronAPI.ucapikaCloud = async () => ({ error: "offline", id: "failed" });
+  await run();
+  assert.equal(results.length, 1);
+  assert.match(errors[0].description, /retry/);
+  assert.equal(manager.isProcessing, false);
+  manager.isProcessing = true;
+  let release;
+  const started = new Promise((resolve) => {
+    window.electronAPI.ucapikaCloud = async (action) => {
+      if (action === "cancel") {
+        release({ text: "stale" });
+        return {};
+      }
+      resolve();
+      return new Promise((done) => {
+        release = done;
+      });
+    };
+  });
+  const pending = run();
+  await started;
+  manager.cancelProcessing();
+  await pending;
+  assert.equal(results.length, 1);
+  assert.equal(errors.length, 1);
+});
