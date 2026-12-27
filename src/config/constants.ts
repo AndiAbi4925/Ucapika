@@ -1,4 +1,4 @@
-import { isUcapikaDesktop } from "./ucapikaPreferences";
+import { isUcapikaDesktop } from "./ucapikaPreferences.ts";
 
 // Split query/hash so path-suffix stripping and later joins operate on the
 // path only. Provider docs and Azure/gateway pastes often include ?api-version=

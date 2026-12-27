@@ -1,4 +1,4 @@
-import { UCAPIKA_SPEECH_MODEL, UCAPIKA_TEXT_MODEL } from "./ucapikaModels";
+import { UCAPIKA_SPEECH_MODEL, UCAPIKA_TEXT_MODEL } from "./ucapikaModels.ts";
 
 export function isUcapikaDesktop(): boolean {
   return typeof window !== "undefined" && window.electronAPI?.product === "ucapika";
