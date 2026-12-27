@@ -244,6 +244,8 @@ const ONBOARDING_WINDOW_SIZES = {
 
 // Control panel window configuration
 const CONTROL_PANEL_CONFIG = {
+  minWidth: 480,
+  minHeight: 480,
   width: 1200,
   height: 800,
   // macOS: fully transparent, so nothing paints into the compact onboarding

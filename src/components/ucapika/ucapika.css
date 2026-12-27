@@ -428,3 +428,220 @@
     grid-column: 2;
   }
 }
+
+/* Allow text and shortcuts to wrap inside their own grid tracks at high zoom. */
+.uc-shell {
+  grid-template-rows: minmax(0, 1fr);
+  --uc-radius-card: 16px;
+  --uc-radius-control: 9px;
+}
+.uc-sidebar {
+  overflow: auto;
+}
+.uc-shell[data-platform="mac"] .uc-sidebar {
+  padding-top: 48px;
+}
+.uc-canvas {
+  gap: 20px;
+  padding: clamp(20px, 3.5vw, 44px);
+}
+.uc-canvas > *,
+.uc-grid > *,
+.uc-field,
+.uc-field select,
+.uc-shortcut > *,
+.uc-notes-list li,
+.uc-dictionary-list li > * {
+  min-width: 0;
+}
+.uc-canvas > * {
+  flex-shrink: 0;
+}
+.uc-header h1 {
+  font-size: clamp(28px, 3.3vw, 38px);
+}
+.uc-hero {
+  padding: clamp(18px, 2.5vw, 30px);
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 23%);
+}
+.uc-hero-copy h2 {
+  font-size: clamp(25px, 3vw, 34px);
+  text-wrap: balance;
+}
+.uc-hero-copy p {
+  margin-bottom: 16px;
+  max-width: 60ch;
+}
+.uc-card,
+.uc-history {
+  padding: 18px;
+  border-width: 1px;
+  overflow-wrap: anywhere;
+}
+.uc-card h2,
+.uc-history h2 {
+  font-size: 19px;
+}
+.uc-card p {
+  max-width: 68ch;
+}
+.uc-field,
+.uc-history-row time,
+.uc-local {
+  font-size: 13px;
+}
+.uc-field select,
+.uc-button,
+.uc-text-input {
+  font-size: 14px;
+  max-width: 100%;
+}
+.uc-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.uc-button:disabled {
+  opacity: 1;
+  color: var(--uc-muted);
+  background: var(--uc-page);
+  border-color: var(--uc-line);
+  box-shadow: none;
+}
+.uc-check input {
+  accent-color: var(--uc-positive);
+  height: 16px;
+  width: 16px;
+}
+.uc-shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.uc-shortcut [role="button"] {
+  color: var(--uc-ink);
+  background: var(--uc-page);
+  border-color: var(--uc-control);
+}
+.uc-shortcut [role="button"] .flex {
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 5px;
+}
+.uc-shortcut [role="button"] .justify-between > span:first-child {
+  display: none;
+}
+.uc-shortcut [role="button"] > div:last-child {
+  padding: 9px;
+}
+.uc-shortcut [role="button"] span {
+  color: var(--uc-muted);
+}
+.uc-shortcut [role="button"] kbd {
+  color: var(--uc-ink);
+  margin: 0;
+  padding: 4px 6px;
+}
+.uc-shortcut [role="button"]:focus-visible {
+  outline: 2px solid var(--uc-focus);
+}
+.uc-advanced summary {
+  color: var(--uc-focus);
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 10px;
+}
+#uc-settings-models {
+  display: grid;
+  gap: 16px;
+}
+.uc-practice-result textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 110px;
+}
+.uc-permission-row .uc-ready {
+  background: none;
+  padding: 0;
+}
+.uc-notes-list li button {
+  grid-template-columns: minmax(0, 1fr);
+}
+.uc-notes-list ul {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.uc-notes .uc-notes-editor,
+.uc-notes .uc-notes-list {
+  min-width: 0;
+}
+.uc-canvas .uc-notes-status,
+.uc-notes-list li span {
+  font-size: 13px;
+}
+@media (max-width: 780px) {
+  .uc-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .uc-hero-art {
+    display: none;
+  }
+  .uc-permission-row .uc-button {
+    grid-column: 2 / -1;
+  }
+  .uc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .uc-canvas {
+    padding: 20px;
+  }
+}
+@media (max-width: 600px) {
+  .uc-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .uc-shell .uc-sidebar {
+    padding: 8px;
+    gap: 6px;
+  }
+  .uc-shell[data-platform="mac"] .uc-sidebar {
+    padding-top: 36px;
+  }
+  .uc-wordmark,
+  .uc-local {
+    display: none;
+  }
+  .uc-sidebar nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .uc-sidebar nav button {
+    min-height: 36px;
+    font-size: 13px;
+    padding: 4px;
+    justify-content: center;
+  }
+  .uc-sidebar nav svg {
+    display: none;
+  }
+  .uc-canvas {
+    padding: 16px;
+    gap: 14px;
+  }
+  .uc-permission-icon {
+    display: none;
+  }
+  .uc-permission-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .uc-shell *,
+  .uc-shell *::before,
+  .uc-shell *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
