@@ -221,8 +221,9 @@ export function UcapikaWindow() {
   }
   const usesFn = isMac && (!dictationKey || isGlobeLikeHotkey(dictationKey));
   const dictationLabel = usesFn ? "Fn" : dictationKey || "Ctrl + Win";
+  const fallback = isMac ? "Alt+Shift+Space" : "Control+Shift+Space";
   const dictationHeading =
-    usesFn && activationMode === "tap" ? "Double-tap Fn" : "Dictate anywhere";
+    usesFn && activationMode === "tap" && accessAllowed ? "Double-press Fn" : "Dictate anywhere";
 
   function openSettings(target: typeof settingsTarget.current) {
     settingsTarget.current = target;
@@ -246,7 +247,9 @@ export function UcapikaWindow() {
           .then((granted) => {
             if (active) setAccessAllowed(granted);
           })
-          .catch(() => {});
+          .catch(() => {
+            if (active) setAccessAllowed(false);
+          });
       }
     };
     const refreshHistory = () => {
@@ -536,7 +539,12 @@ export function UcapikaWindow() {
                 </h2>
                 {configured ? (
                   <p>
-                    {usesFn && activationMode === "tap" ? (
+                    {usesFn && !accessAllowed ? (
+                      <>
+                        To use Fn, allow Accessibility in Settings. You can also choose Option +
+                        Shift + Space there and copy your text manually.
+                      </>
+                    ) : usesFn && activationMode === "tap" ? (
                       <>
                         Press <kbd>Fn</kbd> twice to start and once to stop.
                       </>
@@ -571,7 +579,7 @@ export function UcapikaWindow() {
                         return;
                       }
                       if (!speechReady) {
-                        if(configured || route.enabled) openSettings("models");
+                        if (configured || route.enabled) openSettings("models");
                         else canvas.current?.querySelector("#uc-setup-speech")?.scrollIntoView();
                         return;
                       }
@@ -747,16 +755,21 @@ export function UcapikaWindow() {
                     {isMac &&
                       isGlobeLikeHotkey(dictationKey) &&
                       activationMode === "tap" &&
-                      "· press twice"}
+                      "· twice to start, once to stop"}
                   </span>
                   <HotkeyInput
+                    ariaLabel="Change dictation shortcut"
                     value={dictationKey}
                     onChange={(key) => void saveShortcut(key, "dictation")}
                   />
                 </div>
                 <div className="uc-shortcut">
                   <span>Voice edit</span>
-                  <HotkeyInput value={editKey} onChange={(key) => void saveShortcut(key, "edit")} />
+                  <HotkeyInput
+                    ariaLabel="Change voice edit shortcut"
+                    value={editKey}
+                    onChange={(key) => void saveShortcut(key, "edit")}
+                  />
                 </div>
                 <label className="uc-field">
                   Recording shortcut behavior
@@ -772,11 +785,19 @@ export function UcapikaWindow() {
                     <option value="push">Hold to talk</option>
                   </select>
                 </label>
-                {isMac && (
-                  <p>
-                    For Fn × 2, set the Globe/Fn key action to Do Nothing in macOS Keyboard settings
-                    if system dictation opens.
-                  </p>
+                <p>
+                  {isMac
+                    ? "Fn needs Accessibility. If your keyboard doesn’t report Fn or macOS opens Dictation or Emoji, choose another shortcut. Check Keyboard settings for conflicting shortcuts."
+                    : "If Windows or another app uses this shortcut, choose another combination."}
+                </p>
+                {dictationKey !== fallback && (
+                  <button
+                    type="button"
+                    className="uc-button"
+                    onClick={() => void saveShortcut(fallback, "dictation")}
+                  >
+                    Use {isMac ? "Option" : "Ctrl"} + Shift + Space
+                  </button>
                 )}
                 {shortcutError && (
                   <p role="alert" className="uc-error">

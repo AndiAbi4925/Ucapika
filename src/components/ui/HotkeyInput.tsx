@@ -246,6 +246,7 @@ function mapKeyboardEventToHotkey(e: KeyboardEvent): string | null {
 }
 
 export interface HotkeyInputVariant {
+  ariaLabel?: string;
   variant?: "default" | "hero" | "capture-overlay";
 }
 
@@ -257,6 +258,7 @@ export function HotkeyInput({
   disabled = false,
   autoFocus = false,
   variant = "default",
+  ariaLabel,
   validate,
   onValidationError,
   onHeldModifiersChange,
@@ -646,7 +648,7 @@ export function HotkeyInput({
         ref={containerRef}
         tabIndex={disabled ? -1 : 0}
         role="button"
-        aria-label={t("hotkeyInput.ariaLabel")}
+        aria-label={ariaLabel || t("hotkeyInput.ariaLabel")}
         data-capturing={isCapturing || undefined}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
@@ -670,7 +672,7 @@ export function HotkeyInput({
         ref={containerRef}
         tabIndex={disabled ? -1 : 0}
         role="button"
-        aria-label={t("hotkeyInput.ariaLabel")}
+        aria-label={ariaLabel || t("hotkeyInput.ariaLabel")}
         data-capturing={isCapturing || undefined}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
@@ -782,7 +784,7 @@ export function HotkeyInput({
       ref={containerRef}
       tabIndex={disabled ? -1 : 0}
       role="button"
-      aria-label={t("hotkeyInput.ariaLabel")}
+      aria-label={ariaLabel || t("hotkeyInput.ariaLabel")}
       data-capturing={isCapturing || undefined}
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
