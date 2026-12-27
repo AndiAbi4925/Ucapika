@@ -286,6 +286,7 @@ function installMicCaptureGlobals(t) {
   const track = {
     readyState: "live",
     label: "Fake Mic",
+    addEventListener() {},
     stop() {},
     getSettings: () => ({}),
   };

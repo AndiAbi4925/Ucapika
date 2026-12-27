@@ -75,7 +75,14 @@ test("practice rejects a header-only take and transcribes the next short take", 
     await press("Start practice recording");
     await press("Finish recording");
     assert.deepEqual(calls, [3000]);
-    assert.equal(container.querySelector('[role="status"]').textContent, "Yes.");
+    assert.equal(container.querySelector("textarea").value, "Yes.");
+    let copied;
+    window.electronAPI.writeClipboard = async (text) => {
+      copied = text;
+      return { success: true };
+    };
+    await press("Copy");
+    assert.equal(copied, "Yes.");
     assert.deepEqual(
       reservations.map((entry) => entry.active),
       [true, false, true, false]

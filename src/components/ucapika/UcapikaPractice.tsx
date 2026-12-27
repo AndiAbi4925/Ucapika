@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { convertToWav } from "../../utils/audioContainer";
 import { isEmptyRecording } from "../../helpers/recordingGuard";
 
 const MAX_PRACTICE_MS = 20_000;
@@ -22,6 +23,9 @@ export function UcapikaPractice({
   model,
   language,
   onClose,
+  cloud = false,
+  onSave,
+  onRecoveryChange,
 }: {
   micAllowed: boolean;
   speechReady: boolean;
@@ -29,12 +33,17 @@ export function UcapikaPractice({
   model: string;
   language?: string;
   onClose: () => void;
+  cloud?: boolean;
+  onSave?: (text: string) => Promise<boolean>;
+  onRecoveryChange?: () => Promise<void>;
 }) {
   const api = window.electronAPI;
   const active = useRef<PracticeCapture | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [phase, setPhase] = useState<"idle" | "opening" | "recording" | "transcribing">("idle");
   const [text, setText] = useState("");
+  const [hasTranscript, setHasTranscript] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
   const release = useCallback(
@@ -42,9 +51,11 @@ export function UcapikaPractice({
       if (active.current !== capture) return;
       active.current = null;
       releaseMicrophone(capture);
+      if (capture.recorder?.state === "recording") capture.recorder.stop();
+      if (cloud) void api.ucapikaCloud("cancel").catch(() => {});
       void api.setUcapikaPracticeActive(capture.id, false).catch(() => {});
     },
-    [api]
+    [api, cloud]
   );
 
   useEffect(() => {
@@ -65,6 +76,8 @@ export function UcapikaPractice({
     if (active.current || !micAllowed || !speechReady) return;
     const capture: PracticeCapture = { id: crypto.randomUUID() };
     active.current = capture;
+    setHasTranscript(false);
+    setCopied(false);
     setText("");
     setError("");
     setPhase("opening");
@@ -92,6 +105,13 @@ export function UcapikaPractice({
       }
       const recorder = new MediaRecorder(capture.stream);
       capture.recorder = recorder;
+      capture.stream.getAudioTracks?.()[0]?.addEventListener(
+        "ended",
+        () => {
+          if (current() && recorder.state === "recording") recorder.stop();
+        },
+        { once: true }
+      );
       const chunks: Blob[] = [];
       recorder.ondataavailable = ({ data }) => {
         if (current() && data.size > 0) chunks.push(data);
@@ -102,10 +122,32 @@ export function UcapikaPractice({
         releaseMicrophone(capture);
         setPhase("transcribing");
         try {
-          const audio = await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer();
+          const blob = new Blob(chunks, { type: recorder.mimeType });
           if (!current()) return;
-          if (isEmptyRecording(audio.byteLength)) {
+          if (isEmptyRecording(blob.size)) {
             fail("No audio was captured. Speak for a few seconds and try again.");
+            return;
+          }
+          const audio = await (cloud ? await convertToWav(blob) : blob).arrayBuffer();
+          if (!current()) return;
+          if (cloud) {
+            const reply = await api.ucapikaCloud("transcribe", { audio });
+            if (!current()) return;
+            if (!reply.text) {
+              void onRecoveryChange?.();
+              fail(
+                reply.id
+                  ? "Couldn’t transcribe. Retry or export the recording in Dictation."
+                  : "Check your speech settings and storage, then try again."
+              );
+              return;
+            }
+            setHasTranscript(true);
+            setText(reply.text);
+            release(capture);
+            setPhase("idle");
+            if (reply.id) await api.ucapikaDelivered(reply.id);
+            void onRecoveryChange?.();
             return;
           }
           const result = await api.transcribeLocalWhisper(audio, {
@@ -127,6 +169,7 @@ export function UcapikaPractice({
             fail("No speech was detected. Speak for a few seconds and try again.");
             return;
           }
+          setHasTranscript(true);
           setText(transcript);
           release(capture);
           setPhase("idle");
@@ -154,14 +197,33 @@ export function UcapikaPractice({
       <h2 id="uc-practice-heading" ref={heading} tabIndex={-1}>
         Practice dictation
       </h2>
-      <p>Try a short recording here. It stays on this device and won’t be added to History.</p>
+      <p>
+        {cloud
+          ? "Ucapika AI will send this recording to Groq for transcription."
+          : "Practice stays on this device."}{" "}
+        It won’t appear in History.
+      </p>
       {!micAllowed && <p>Enable the microphone below to practice.</p>}
       {!speechReady && <p>Download the speech model to practice.</p>}
       <div className="uc-practice-result" role="status">
         {phase === "opening" && "Opening the microphone…"}
         {phase === "recording" && "Listening · up to 20 seconds"}
-        {phase === "transcribing" && "Transcribing on this device…"}
-        {phase === "idle" && (text || "Try saying: This is my first dictation with Ucapika.")}
+        {phase === "transcribing" && "Transcribing…"}
+        {phase === "idle" &&
+          (hasTranscript ? (
+            <textarea
+              aria-label="Practice transcript"
+              className="uc-text-input"
+              rows={4}
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                setCopied(false);
+              }}
+            />
+          ) : (
+            "Try saying “This is my first dictation with Ucapika.”"
+          ))}
       </div>
       {error && (
         <p role="alert" className="uc-error">
@@ -169,6 +231,30 @@ export function UcapikaPractice({
         </p>
       )}
       <div className="uc-actions">
+        {phase === "idle" && text.trim() && (
+          <>
+            <button
+              className="uc-button"
+              type="button"
+              onClick={async () => {
+                try {
+                  const result = await api.writeClipboard(text);
+                  if (result?.success === false) throw new Error();
+                  setCopied(true);
+                } catch {
+                  setError("Select the text and copy it with your keyboard.");
+                }
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </button>
+            {onSave && (
+              <button className="uc-button" type="button" onClick={() => void onSave(text)}>
+                Save as note
+              </button>
+            )}
+          </>
+        )}
         {phase === "idle" && (
           <button
             type="button"
