@@ -1,0 +1,152 @@
+// Run against a freshly packaged executable with playwright-core in NODE_PATH.
+// Optional WAV must be synthetic and non-sensitive. No physical mic or paste.
+const { chromium } = require("playwright-core");
+const { spawn, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const { setTimeout: delay } = require("node:timers/promises");
+const { once } = require("node:events");
+const [target, out, wav, tiny] = process.argv.slice(2);
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ucapika-bench-"));
+const profile = path.join(scratch, "profile");
+for (const name of ["profile", "models", "whisper-models", "parakeet-models", "diarization-models"])
+  fs.mkdirSync(path.join(scratch, name));
+if (tiny) fs.copyFileSync(tiny, path.join(scratch, "whisper-models", "ggml-tiny.bin"));
+fs.mkdirSync(out, { recursive: true });
+const stats = { platform: process.platform, requests: 0 };
+function sample(pid) {
+  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,%cpu=,rss="], { encoding: "utf8" })
+    .trim()
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = new Set([pid]);
+  for (let i = 0; i < 5; i++)
+    for (const [child, parent] of rows) if (tree.has(parent)) tree.add(child);
+  const group = rows.filter(([id]) => tree.has(id));
+  return { cpu: group.reduce((a, r) => a + r[2], 0), rssKiB: group.reduce((a, r) => a + r[3], 0) };
+}
+async function bench() {
+  const start = performance.now();
+  const child = spawn(
+    path.resolve(target),
+    [
+      "--user-data-dir=" + profile,
+      "--remote-debugging-port=0",
+      "--remote-debugging-address=127.0.0.1",
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      ...(wav ? ["--use-file-for-fake-audio-capture=" + path.resolve(wav)] : []),
+    ],
+    {
+      cwd: scratch,
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        OPENWHISPR_CACHE_ROOT: scratch,
+        OPENWHISPR_CHANNEL: "production",
+        UCAPIKA_ENABLE_UPDATES: "0",
+        OPENAI_API_KEY: "",
+        OPENWHISPR_API_KEY: "",
+      },
+    }
+  );
+  const exited = once(child, "exit");
+  try {
+    const file = path.join(profile, "DevToolsActivePort");
+    while (!fs.existsSync(file) && performance.now() - start < 30000 && child.exitCode === null)
+      await delay(30);
+    const port = fs.readFileSync(file, "utf8").split("\n")[0];
+    const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
+    const context = browser.contexts()[0];
+    context.on("request", (r) => {
+      if (/^https?:/.test(r.url())) stats.requests++;
+    });
+    let panel;
+    while (
+      !(panel = context.pages().find((p) => p.url().includes("panel=true"))) &&
+      performance.now() - start < 40000
+    )
+      await delay(30);
+    panel.setDefaultTimeout(8000);
+    await panel.locator("nav[aria-label=Primary]").waitFor();
+    stats.startMs = Math.round(performance.now() - start);
+    const shot = async (name) => panel.screenshot({ path: path.join(out, name + ".png") });
+    await delay(4000);
+    stats.idle = [];
+    for (let i = 0; i < 5; i++) {
+      await delay(1000);
+      stats.idle.push(sample(child.pid));
+    }
+    await shot("Home");
+    const nav = panel.locator("nav[aria-label=Primary]");
+    stats.overflow = [];
+    const cdp = await context.newCDPSession(panel);
+    for (const width of [960, 680]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height: 640,
+        deviceScaleFactor: width === 680 ? 2 : 1,
+        mobile: false,
+      });
+      for (const label of ["Dictation", "History", "Notes", "Vocabulary", "Settings", "About"]) {
+        await nav.getByText(label, { exact: true }).click();
+        await delay(200);
+        await shot(label + width);
+        const extra = await panel
+          .locator(".uc-canvas")
+          .evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (extra) stats.overflow.push([label, width, extra]);
+      }
+    }
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+    await nav.getByText("Dictation", { exact: true }).click();
+    await panel.keyboard.press("Tab");
+    stats.keyboard = await panel.evaluate(() => document.activeElement.innerText);
+    if (wav && tiny) {
+      // Use the browser capture and real IPC decoder independently of OS permission state.
+      await panel.evaluate(async () => {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        window.testRecording = new Promise((resolve) => {
+          recorder.ondataavailable = async (e) => resolve(await e.data.arrayBuffer());
+        });
+        window.endTest = () => {
+          recorder.stop();
+          stream.getTracks().forEach((t) => t.stop());
+        };
+        recorder.start();
+      });
+      stats.recording = [];
+      for (let i = 0; i < 5; i++) {
+        await delay(1000);
+        stats.recording.push(sample(child.pid));
+      }
+      stats.asr = await panel.evaluate(async () => {
+        window.endTest();
+        const audio = await window.testRecording;
+        const start = performance.now();
+        const result = await window.electronAPI.transcribeLocalWhisper(audio, {
+          model: "tiny",
+          language: "en",
+        });
+        return {
+          ms: Math.round(performance.now() - start),
+          bytes: audio.byteLength,
+          success: result.success,
+          chars: result.text?.length,
+        };
+      });
+    }
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await exited;
+    console.log(JSON.stringify(stats));
+  }
+}
+bench()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 4 }));
