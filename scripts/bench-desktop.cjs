@@ -105,18 +105,26 @@ async function bench() {
     stats.keyboard = await panel.evaluate(() => document.activeElement.innerText);
     if (wav && tiny) {
       // Use the browser capture and real IPC decoder independently of OS permission state.
-      await panel.evaluate(async () => {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      await panel.evaluate(async (fixture) => {
+        const graph = new AudioContext();
+        const source = graph.createBufferSource();
+        source.buffer = await graph.decodeAudioData(Uint8Array.fromBase64(fixture).buffer);
+        const sink = graph.createMediaStreamDestination();
+        source.connect(sink);
+        const stream = sink.stream;
+        await graph.resume();
+        source.start();
         const recorder = new MediaRecorder(stream);
         window.testRecording = new Promise((resolve) => {
           recorder.ondataavailable = async (e) => resolve(await e.data.arrayBuffer());
         });
         window.endTest = () => {
           recorder.stop();
+          void graph.close();
           stream.getTracks().forEach((t) => t.stop());
         };
         recorder.start();
-      });
+      }, fs.readFileSync(wav).toString("base64"));
       stats.recording = [];
       for (let i = 0; i < 5; i++) {
         await delay(1000);
@@ -135,6 +143,7 @@ async function bench() {
           bytes: audio.byteLength,
           success: result.success,
           chars: result.text?.length,
+          error: result.error,
         };
       });
     }
