@@ -160,7 +160,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("dictation-lifecycle-state-changed", state, attempt),
   setUcapikaPracticeActive: (id, active) =>
     ipcRenderer.invoke("ucapika-practice-active", id, active),
-  onUcapikaPracticeDismissed: registerListener("ucapika-practice-dismissed"),
+  onUcapikaPracticeDismissed: registerListener("ucapika-practice-dismissed", cb => (_, id) => cb(id)),
+  ucapikaCloud: (action, options) => ipcRenderer.invoke("ucapika-cloud", action, options),
+  ucapikaDelivered: (id) => ipcRenderer.invoke("ucapika-cloud-delivered", id),
+  onUcapikaSummary: registerListener("ucapika-summarizing", cb => () => cb()),
+  onUcapikaReady: registerListener("ucapika-ready", cb => () => cb()),
+  onUcapikaWake: registerListener("ucapika-wake", cb => () => cb()),
 
   // Database functions
   saveTranscription: (text, rawText, options) =>

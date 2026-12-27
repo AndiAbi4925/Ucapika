@@ -807,6 +807,29 @@ export const useAudioRecording = (toast, options = {}) => {
             return;
           }
 
+          // A note is never delivered into the focused application.
+          if (isUcapika && result.saveAsLocalNote) {
+            window.electronAPI?.hideDictationPreview?.();
+            try {
+              const { saveUcapikaDictationNote } = await import("../lib/ucapikaNotes");
+              const noteId = await saveUcapikaDictationNote(
+                result.summary ? transcribedText + "\n\nSummary\n" + result.summary : transcribedText
+              );
+              localStorage.setItem("ucapikaNewestNote", String(noteId));
+              if (result.recoveryId)
+                await window.electronAPI.ucapikaDelivered(result.recoveryId).catch(() => false);
+              toast({
+                title: "Your recording has been saved.",
+                description: result.source === "ucapika" && !result.summary
+                  ? "Transcript saved in Notes. Summary unavailable."
+                  : "Open Notes to edit or copy the transcript.",
+              });
+            } catch {
+              showDictationError({ title: "Couldn’t save this note", description: "Copy the transcript before closing.", transcript: transcribedText, manualDelivery: true });
+            }
+            return;
+          }
+
           // Spoken under an account that has since been replaced. Its row is saved
           // as that account's, so the snippets now loaded (the next account's)
           // must not expand into it, and neither the agent window nor the
@@ -1258,7 +1281,9 @@ export const useAudioRecording = (toast, options = {}) => {
             audioManagerRef.current.warmupStreamingConnection();
           }
 
-          await persistencePromise;
+          const persisted = await persistencePromise;
+          if (result.recoveryId && (pasted || (persisted && getSettings().dataRetentionEnabled)))
+            await window.electronAPI.ucapikaDelivered(result.recoveryId).catch(() => false);
         }
       },
       onTranslationFallback: ({ reason }) => {

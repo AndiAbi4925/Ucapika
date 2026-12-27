@@ -1811,6 +1811,22 @@ declare global {
       stopOnboardingDemo?: (id: string) => Promise<boolean>;
       publishOnboardingDemoEvent?: (event: Omit<OnboardingDemoEvent, "demoId">) => Promise<boolean>;
       onOnboardingDemoEvent?: (callback: (event: OnboardingDemoEvent) => void) => () => void;
+      ucapikaCloud: (
+        action: "status" | "consent" | "transcribe" | "export" | "delete" | "cancel",
+        options?: { id?: string; audio?: ArrayBuffer; enabled?: boolean; note?: boolean }
+      ) => Promise<{
+        id?: string;
+        error?: string;
+        text?: string;
+        summary?: string;
+        available?: boolean;
+        enabled?: boolean;
+        pending?: string[];
+      }>;
+      ucapikaDelivered: (id: string) => Promise<boolean>;
+      onUcapikaSummary: (callback: () => void) => () => void;
+      onUcapikaReady: (callback: () => void) => () => void;
+      onUcapikaWake: (callback: () => void) => () => void;
       setUcapikaPracticeActive: (id: string, active: boolean) => Promise<boolean>;
       onUcapikaPracticeDismissed: (callback: (id: string) => void) => () => void;
       testProviderConnection?: (config: {

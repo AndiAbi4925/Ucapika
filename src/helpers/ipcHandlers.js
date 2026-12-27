@@ -2914,6 +2914,10 @@ class IPCHandlers {
       return this.windowManager.setDictationLifecycleState(state, attempt);
     });
 
+    if (app.getName?.() === "Ucapika") {
+      require("./ucapikaCloud").registerCloud(ipcMain, this, app);
+    }
+
     ipcMain.handle("ucapika-practice-active", (event, id, active) => {
       if (
         !isFromWindow(event, this.windowManager.controlPanelWindow) ||

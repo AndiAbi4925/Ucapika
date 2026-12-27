@@ -1131,6 +1131,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   captureUcapikaTakePreferences(settings = getSettings()) {
     if (!isUcapikaDesktop()) return null;
     return {
+      cloud: localStorage.getItem("ucapikaCloud") === "true",
+      note: localStorage.getItem("ucapikaDestination") === "note",
       outputMode: settings.ucapikaDictationOutputMode,
       bilingual: settings.ucapikaBilingual,
       primaryLanguage: settings.preferredLanguage,
@@ -2277,6 +2279,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
   cancelProcessing() {
     this._cancelActivationCapture(this._activeProcessingPipeline?.activationCapture);
     if (this.isProcessing) {
+      if (this._activeProcessingPipeline?.pilot)
+        void window.electronAPI.ucapikaCloud("cancel").catch(() => {});
       this._processingCancellationGeneration = (this._processingCancellationGeneration ?? 0) + 1;
       this._requestStreamingCancellation();
       // Streaming finalization can be inside a provider or model await that
@@ -2360,7 +2364,27 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
       // the administrator allows it. Error resolutions fail closed inside
       // processWithOpenAIAPI with their own code.
       const managedTranscription = getManagedTranscriptionResolution();
-      if (managedTranscription) {
+      const take = this.getUcapikaTakePreferences(settings);
+      const plainTake = take && !this.voiceAgentRequested && !this.translationRequested &&
+        !this.pendingSelectionEdit && !managedTranscription;
+      if (plainTake && take.cloud) {
+        pipeline.pilot = true;
+        activeModel = "whisper-large-v3-turbo";
+        const wav = metadata.rawWav ?? await convertToWav(audioBlob);
+        const audio = await wav.arrayBuffer();
+        if (wasCancelled()) return;
+        const reply = await window.electronAPI.ucapikaCloud("transcribe", { audio, note: take.note });
+        if (wasCancelled()) return;
+        if (!reply.text) {
+          this.onError?.({
+            title: reply.error === "limit" ? "Usage limit reached" : reply.error === "empty" ? "No speech detected" : "Couldn’t transcribe",
+            description: reply.id ? "Open Dictation to retry, export or delete the recording." : "Check storage and your speech settings.",
+          });
+          return;
+        }
+        result = { success: true, source: "ucapika", text: reply.text, summary: reply.summary,
+          recoveryId: reply.id, decodedRawWav: Boolean(metadata.rawWav) };
+      } else if (managedTranscription) {
         activeModel =
           managedTranscription.kind === "managed" ? managedTranscription.deployment : null;
         result = await this.processWithOpenAIAPI(audioBlob, metadata, wasCancelled);
@@ -2423,6 +2447,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         return;
       }
 
+      if (plainTake && take.note && !result?.selectionEdit && !result?.assistantConversation)
+        result = { ...result, saveAsLocalNote: true };
       this.lastAudioMetadata = {
         durationMs: metadata?.durationSeconds
           ? Math.round(metadata.durationSeconds * 1000)
@@ -4924,7 +4950,8 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         routeKind: this.translationRequested ? "translation" : null,
         analyticsOccurredAt: occurredAt.toISOString(),
       });
-      if (result?.id) syncService.debouncedPush("transcription", result.id);
+      if (isUcapikaDesktop() && (!result?.success || !result.id)) return false;
+      if (result?.id && !isUcapikaDesktop()) syncService.debouncedPush("transcription", result.id);
 
       // Save audio if we have a captured blob and the transcription was saved successfully
       if (result?.id && this.lastAudioBlob) {
