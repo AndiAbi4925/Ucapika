@@ -1,4 +1,4 @@
-import { buildWav } from "../utils/wavBuilder";
+import { buildChunkedWav } from "../utils/wavBuilder";
 
 const SAMPLE_RATE = 16000;
 // Longer recordings fall back to the WebM path: the WAV crosses IPC in one
@@ -96,13 +96,7 @@ export class PcmTap {
       total >= ((this._now() - attachedAt - COVERAGE_TOLERANCE_MS) / 1000) * SAMPLE_RATE;
     this.close();
     if (!flushed || dropped || !covered || total === 0) return null;
-    const samples = new Int16Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-      samples.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return buildWav(samples, SAMPLE_RATE);
+    return buildChunkedWav(chunks, SAMPLE_RATE);
   }
 
   close() {

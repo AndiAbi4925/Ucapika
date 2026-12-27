@@ -1,5 +1,11 @@
 export function buildWav(samples: Int16Array, sampleRate: number): Blob {
-  const dataSize = samples.length * 2;
+  return buildChunkedWav([samples], sampleRate);
+}
+
+// Fill the final WAV directly. At the tap limit this avoids a second 7.68 MB
+// PCM allocation on the renderer thread.
+export function buildChunkedWav(chunks: readonly Int16Array[], sampleRate: number): Blob {
+  const dataSize = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
   const buffer = new ArrayBuffer(44 + dataSize);
   const view = new DataView(buffer);
 
@@ -24,7 +30,11 @@ export function buildWav(samples: Int16Array, sampleRate: number): Blob {
   view.setUint32(40, dataSize, true);
 
   const output = new Int16Array(buffer, 44);
-  output.set(samples);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.length;
+  }
 
   return new Blob([buffer], { type: "audio/wav" });
 }
