@@ -1569,7 +1569,12 @@ async function startApp() {
   });
 
   const { powerMonitor } = require("electron");
+  powerMonitor.on("suspend", () => {
+    if (windowManager.isDictating()) windowManager.sendStopDictation();
+  });
   powerMonitor.on("resume", () => {
+    if (isLiveWindow(windowManager.controlPanelWindow))
+      windowManager.controlPanelWindow.webContents.send("ucapika-wake");
     void managedDevicePolicy.refresh();
     if (calendarReminderScheduler) calendarReminderScheduler.onWakeFromSleep();
     if (googleCalendarManager) {
@@ -1658,7 +1663,21 @@ async function startApp() {
   if (process.platform === "darwin") {
     const { isGlobeLikeHotkey, isMouseButtonHotkey } = require("./src/helpers/hotkeyManager");
     const { createGlobeDoubleTap } = require("./src/helpers/globeDoubleTap");
-    const globeDoubleTap = createGlobeDoubleTap();
+    const globeDoubleTap = createGlobeDoubleTap({
+      onSingle() {
+        if (hotkeyManager.isInListeningMode() || windowManager.isDictationActive() ||
+            windowManager.isOnboardingActive() || !isLiveWindow(windowManager.mainWindow) ||
+            windowManager.getActivationMode() === "push" ||
+            !hotkeyManager.getSlotHotkeys("dictation").some(isGlobeLikeHotkey)) return;
+        windowManager.showDictationPanel();
+        windowManager.mainWindow.webContents.send("ucapika-ready");
+      },
+    });
+    powerMonitor.on("suspend", () => {
+      globeDoubleTap.reset();
+      globeKeyDownTime = 0;
+      globeKeyIsRecording = false;
+    });
     let globeKeyDownTime = 0;
     let globeKeyIsRecording = false;
     let globeLastStopTime = 0;
@@ -1711,7 +1730,7 @@ async function startApp() {
               }
             }, MIN_HOLD_DURATION_MS);
           } else {
-            globeDoubleTap.down(performance.now());
+            globeDoubleTap.down(performance.now(), windowManager.isDictating());
           }
         } else {
           debugLogger?.debug("[Globe] Ignored — mainWindow not live");
@@ -1773,9 +1792,10 @@ async function startApp() {
         isLiveWindow(windowManager.mainWindow) &&
         !windowManager.isDictationProcessing()
       ) {
-        if (globeDoubleTap.up(performance.now())) {
-          if (textEditMonitor && !windowManager.isDictating()) textEditMonitor.captureTargetPid();
-          windowManager.sendToggleDictation();
+        const recording = windowManager.isDictating();
+        if (globeDoubleTap.up(performance.now(), recording)) {
+          if (recording) windowManager.sendStopDictation();
+          else if (!windowManager.isDictationActive()) windowManager.sendStartDictation();
         }
       } else {
         globeDoubleTap.reset();
@@ -1897,9 +1917,9 @@ async function startApp() {
 
     const MAC_NATIVE_HOTKEY_SLOTS = ["dictation", "voiceAgent", "translation"];
     const syncMacNativeHotkeyConfiguration = () => {
-      globeKeyManager.setConfiguration(
-        hotkeyManager.getMacNativeListenerConfig(MAC_NATIVE_HOTKEY_SLOTS)
-      );
+      // Observe Fn without writing the user's global Globe preference.
+      const { mouseButtons } = hotkeyManager.getMacNativeListenerConfig(MAC_NATIVE_HOTKEY_SLOTS);
+      globeKeyManager.setConfiguration({ mouseButtons, suppressGlobeAction: false });
     };
 
     // Mouse Button 4/5 handling (e.g., Logitech MX Master side buttons)
@@ -2011,9 +2031,8 @@ async function startApp() {
     ipcMain.on("hotkey-listening-mode-changed", (_event, enabled) => {
       if (enabled) {
         startMacAccessibilityFeatures();
-        // Let mouse buttons through so they can be captured, but keep macOS's
-        // Globe action down so choosing Globe cannot flash the emoji viewer.
-        globeKeyManager.setConfiguration({ mouseButtons: [], suppressGlobeAction: true });
+        globeDoubleTap.reset();
+        globeKeyManager.setConfiguration({ mouseButtons: [], suppressGlobeAction: false });
       } else {
         syncMacNativeHotkeyConfiguration();
       }

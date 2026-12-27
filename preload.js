@@ -154,7 +154,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     "dictation-force-stopped",
     (callback) => (_event, payload) => callback(payload)
   ),
-  onDictationLimitWarning: registerListener("dictation-limit-warning"),
+  onDictationLimitWarning: registerListener("dictation-limit-warning", cb => (_, data) => cb(data)),
   micWarmHoldChanged: (active) => ipcRenderer.send("mic-warm-hold-changed", active),
   dictationLifecycleStateChanged: (state, attempt) =>
     ipcRenderer.invoke("dictation-lifecycle-state-changed", state, attempt),

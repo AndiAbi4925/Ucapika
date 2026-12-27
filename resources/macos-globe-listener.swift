@@ -299,6 +299,12 @@ guard let monitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, h
         emit("FN_UP")
     }
 
+    // A modifier chord (including Shift+Fn) is not a bare Fn tap.
+    if fnIsDown && !fnInterrupted && !flags.intersection([.command, .control, .option, .shift]).isEmpty {
+        fnInterrupted = true
+        emit("FN_INTERRUPTED")
+    }
+
     let keyCode = event.keyCode
     for (code, flag, name) in rightModifiers {
         if keyCode == code {
