@@ -147,8 +147,9 @@ const EXPECTED_NATIVE_FIELD_DIRECTIONS = {
   "src/components/ucapika/UcapikaDictionary.tsx": ["auto", "auto"],
   "src/components/ucapika/UcapikaHistory.tsx": ["auto"],
   "src/components/ucapika/UcapikaNotes.tsx": ["auto", "auto", "auto"],
+  "src/components/ucapika/UcapikaPractice.tsx": ["auto"],
   "src/components/ucapika/UcapikaStartup.tsx": ["inherit"],
-  "src/components/ucapika/UcapikaWindow.tsx": ["inherit", "inherit", "inherit"],
+  "src/components/ucapika/UcapikaWindow.tsx": ["inherit", "inherit", "inherit", "inherit"],
   "src/components/ui/EmojiPicker.tsx": ["auto"],
   "src/components/ui/LanguageSelector.tsx": ["auto"],
   // A skill's instructions: Markdown prose in any script.

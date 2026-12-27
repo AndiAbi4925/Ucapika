@@ -8052,6 +8052,10 @@ class IPCHandlers {
     });
 
     ipcMain.handle("request-microphone-access", async () => {
+      if (process.platform === "win32") {
+        const status = systemPreferences.getMediaAccessStatus("microphone");
+        return { granted: status === "granted", status };
+      }
       if (process.platform !== "darwin") {
         return { granted: true, status: "granted" };
       }
@@ -8060,7 +8064,7 @@ class IPCHandlers {
     });
 
     ipcMain.handle("check-microphone-access", () => {
-      if (process.platform !== "darwin") {
+      if (process.platform !== "darwin" && process.platform !== "win32") {
         return { granted: true, status: "granted" };
       }
       const status = systemPreferences.getMediaAccessStatus("microphone");

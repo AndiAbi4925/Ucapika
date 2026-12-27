@@ -212,6 +212,7 @@ export function UcapikaPractice({
         {phase === "idle" &&
           (hasTranscript ? (
             <textarea
+              dir="auto"
               aria-label="Practice transcript"
               className="uc-text-input"
               rows={4}

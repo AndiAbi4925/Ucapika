@@ -32,7 +32,8 @@ import { UcapikaHistory } from "./UcapikaHistory";
 import { UcapikaNotes } from "./UcapikaNotes";
 import { UcapikaPractice } from "./UcapikaPractice";
 import { UcapikaStartup } from "./UcapikaStartup";
-import { useSpeechRoute, SpeechChoice, PendingRecordings } from "./UcapikaCloud";
+import { useSpeechRoute } from "../../hooks/useSpeechRoute";
+import { SpeechChoice, PendingRecordings } from "./UcapikaCloud";
 import "./ucapika.css";
 
 const isMac = getPlatform() === "darwin";
@@ -354,10 +355,10 @@ export function UcapikaWindow() {
         setMicAllowed(false);
         setPermissionError(
           isMac
-            ? "Allow Ucapika in Privacy & Security → Microphone, then return here."
+            ? "Allow Ucapika in Privacy & Security → Microphone. Reopen Ucapika if needed."
             : "Turn on microphone access for desktop apps in Windows Settings → Privacy & security → Microphone."
         );
-        if (isMac) await api?.openMicrophoneSettings?.();
+        await api?.openMicrophoneSettings?.();
       }
     } catch {
       setPermissionError("Open System Settings to enable microphone access.");
