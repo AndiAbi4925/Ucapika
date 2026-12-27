@@ -13,40 +13,38 @@ Module._load = function loadTrayWithStubs(request, parent, isMain) {
 const TrayManager = require("../../src/helpers/tray");
 Module._load = originalLoad;
 
-function createTrayManager(calls, { dictating = false, meetingRefusal = null } = {}) {
+function createTrayManager(calls, { dictating = false, visible = false } = {}) {
   const trayManager = new TrayManager();
   trayManager.windowManager = {
-    isDictationPanelVisible: () => false,
+    isDictationPanelVisible: () => visible,
     isDictating: () => dictating,
     sendStartDictation: () => calls.push("start-dictation"),
     sendStopDictation: () => calls.push("stop-dictation"),
-    openAgentWindow: () => calls.push("assistant"),
-    startManualMeeting: (options) => calls.push(`meeting from ${options?.startSource}`),
-    getMeetingRecordingRefusal: () => meetingRefusal,
+    openSettings: (section) => calls.push(section),
+    showDictationPanel: (options) => calls.push(options),
+    hideDictationPanel: () => calls.push("hide"),
   };
   return trayManager;
 }
 
-test("the tray menu leads with the dictation pill's quick actions", () => {
+test("Ucapika exposes recording and settings without upstream meeting or agent actions", () => {
   const calls = [];
-  const [listen, assistant, meeting, separator] =
-    createTrayManager(calls).buildContextMenuTemplate();
-
+  const items = createTrayManager(calls).buildContextMenuTemplate();
   assert.deepEqual(
-    [listen.label, assistant.label, meeting.label, separator.type],
+    items.map((item) => item.label || item.type),
     [
       "app.commandMenu.startListening",
-      "app.commandMenu.askAssistant",
-      "app.commandMenu.startMeetingRecording",
+      "Settings…",
       "separator",
+      "tray.toggleDictation.show",
+      "tray.openControlPanel",
+      "separator",
+      "tray.quit",
     ]
   );
-
-  listen.click();
-  assistant.click();
-  meeting.click();
-  // Each starts in the main process; the assistant opens its own window.
-  assert.deepEqual(calls, ["start-dictation", "assistant", "meeting from tray"]);
+  items[0].click();
+  items[1].click();
+  assert.deepEqual(calls, ["start-dictation", "general"]);
 });
 
 test("the tray's listen item stops the recording it reflects", () => {
@@ -58,11 +56,12 @@ test("the tray's listen item stops the recording it reflects", () => {
   assert.deepEqual(calls, ["stop-dictation"]);
 });
 
-test("the tray's meeting item is disabled while the org refuses meeting recording", () => {
-  const meetingItem = (meetingRefusal) =>
-    createTrayManager([], { meetingRefusal }).buildContextMenuTemplate()[2];
-
-  assert.equal(meetingItem(null).enabled, true);
-  assert.equal(meetingItem({ code: "POLICY_MEETING_RECORDING_DISABLED" }).enabled, false);
-  assert.equal(meetingItem({ code: "POLICY_UNRESOLVABLE" }).enabled, false);
+test("showing the recorder from the tray preserves focus and placement", () => {
+  const calls = [];
+  for (const visible of [true, false]) {
+    const toggle = createTrayManager(calls, { visible }).buildContextMenuTemplate()[3];
+    assert.equal(toggle.label, visible ? "tray.toggleDictation.hide" : "tray.toggleDictation.show");
+    toggle.click();
+  }
+  assert.deepEqual(calls, ["hide", { focus: false }]);
 });
