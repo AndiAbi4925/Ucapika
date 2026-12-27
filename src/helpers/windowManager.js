@@ -149,11 +149,10 @@ class WindowManager {
     });
     const cursorPos = screen.getCursorScreenPoint();
     const display = plasmaWorkAreas.resolve(screen.getDisplayNearestPoint(cursorPos));
-    const position = WindowPositionUtil.getMainWindowPosition(
-      display,
-      null,
-      this._panelStartPosition
-    );
+    this.recorderPosition = require("./recorderPosition").recorderPosition(app.getPath("userData"));
+    const restored = await this.recorderPosition.read(screen.getAllDisplays(), WINDOW_SIZES.BASE);
+    if (restored) this._mainWindowPlacementCoordinator.markManuallyPositioned();
+    const position = restored || WindowPositionUtil.getMainWindowPosition(display, null, this._panelStartPosition);
 
     this.mainWindow = new BrowserWindow({
       ...MAIN_WINDOW_CONFIG,
@@ -162,6 +161,21 @@ class WindowManager {
 
     this.setMainWindowInteractivity(false);
     this.registerMainWindowEvents();
+    const ensureVisible = () => {
+      if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+      const bounds = this.mainWindow.getBounds();
+      const area = screen.getDisplayMatching(bounds);
+      const next = WindowPositionUtil.clampToWorkArea(bounds, area);
+      if (bounds.x !== next.x || bounds.y !== next.y) {
+        this._moveMainWindowTo({ ...bounds, ...next });
+        this._baseBoundsBeforeResize = null;
+      }
+    };
+    const events = ["display-removed", "display-metrics-changed"];
+    for (const event of events) screen.on(event, ensureVisible);
+    this.mainWindow.once("closed", () => {
+      for (const event of events) screen.removeListener(event, ensureVisible);
+    });
     this.registerExternalLinkHandlers(this.mainWindow, false);
 
     // Register load event handlers BEFORE loading to catch all events
@@ -1339,6 +1353,7 @@ class WindowManager {
 
   setPanelStartPosition(position) {
     this._panelStartPosition = position || "bottom-right";
+    this.recorderPosition?.clear();
     this._mainWindowPlacementCoordinator.resetManualPosition();
     this._activeHorizontalDirection = null;
     // Reposition the window immediately
@@ -1425,6 +1440,8 @@ class WindowManager {
         Math.abs(draggedBounds.y - start.y) > DRAG_MOVE_TOLERANCE_PX;
       if (moved) {
         this._mainWindowPlacementCoordinator.markManuallyPositioned();
+        if (this.recorderPosition)
+          void this.recorderPosition.save(draggedBounds, screen.getDisplayMatching(draggedBounds));
         this._baseBoundsBeforeResize = null;
         this._lastResizeBounds = { ...draggedBounds };
       }
