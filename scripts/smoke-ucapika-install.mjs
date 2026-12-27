@@ -43,8 +43,15 @@ async function checkDesktop() {
   check(localStorage.getItem("audioRetentionDays") === "0", "New profile retained audio");
   check((await api.getTranscriptions(-1)).length === 0, "Expected a fresh, empty database");
 
+  const pilot = await api.ucapikaCloud("status");
+  check(!pilot.error && !pilot.enabled && !pilot.available && pilot.pending.length === 0, "Unexpected cloud processing on a guest profile");
+  click("Skip to Notes");
+  await until(() => document.querySelector(".uc-notes-editor"), "Guest setup blocked local notes");
   click("Settings", nav);
   await until(() => document.querySelector("#uc-settings-models"), "Settings did not load");
+  const advanced = document.querySelector(".uc-advanced");
+  check(advanced && !advanced.open, "Key management should be under Advanced");
+  advanced.open = true;
   const fallback = [...document.querySelectorAll('button[role="switch"]')].find((item) =>
     item.innerText.includes("Cloud fallback")
   );
@@ -204,6 +211,8 @@ try {
         OPENWHISPR_CHANNEL: "production",
         OPENWHISPR_CACHE_ROOT: cache,
         UCAPIKA_ENABLE_UPDATES: "0",
+        UCAPIKA_PRIVATE_PILOT: "0",
+        UCAPIKA_GUEST_TOKEN: "",
         OPENAI_API_KEY: "",
         OPENWHISPR_API_KEY: "",
       },
