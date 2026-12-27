@@ -9,13 +9,22 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { once } = require("node:events");
 const [target, out, input, tiny] = process.argv.slice(2);
 const testPilot = input === "--pilot-test";
-const wav = testPilot ? null : input;
+const languageTest = input === "--languages";
+const wav = testPilot || languageTest ? null : input;
 let pilot;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ucapika-bench-"));
 const profile = path.join(scratch, "profile");
 for (const name of ["profile", "models", "whisper-models", "parakeet-models", "diarization-models"])
   fs.mkdirSync(path.join(scratch, name));
-if (tiny) fs.copyFileSync(tiny, path.join(scratch, "whisper-models", "ggml-tiny.bin"));
+if (tiny)
+  fs.copyFileSync(
+    tiny,
+    path.join(
+      scratch,
+      "whisper-models",
+      languageTest ? "ggml-large-v3-turbo-q5_0.bin" : "ggml-tiny.bin"
+    )
+  );
 fs.mkdirSync(out, { recursive: true });
 const stats = { platform: process.platform, requests: 0 };
 function sample(pid) {
@@ -80,6 +89,35 @@ async function bench() {
     await panel.locator("nav[aria-label=Primary]").waitFor();
     stats.startMs = Math.round(performance.now() - start);
     const shot = async (name) => panel.screenshot({ path: path.join(out, name + ".png") });
+    if (languageTest) {
+      stats.samples = [];
+      for (const [voice, reference] of [
+        ["Samantha", "Please send the updated budget to Maya on Friday morning."],
+        ["Damayanti", "Tolong kirim laporan ke Maya hari Jumat pukul tiga sore."],
+        ["Damayanti", "Tolong kirim revised budget ke Maya sebelum meeting hari Jumat."],
+      ]) {
+        const aiff = path.join(scratch, "speech.aiff");
+        const sample = path.join(scratch, "speech.wav");
+        execFileSync("say", ["-v", voice, "-o", aiff, reference]);
+        execFileSync("afconvert", ["-f", "WAVE", "-d", "LEI16@16000", aiff, sample]);
+        const result = await panel.evaluate(async (bytes) => {
+          const start = performance.now();
+          const reply = await window.electronAPI.transcribeLocalWhisper(
+            Uint8Array.fromBase64(bytes).buffer,
+            { model: "turbo-q5" }
+          );
+          return {
+            text: reply.text,
+            success: reply.success,
+            ms: Math.round(performance.now() - start),
+          };
+        }, fs.readFileSync(sample).toString("base64"));
+        stats.samples.push({ voice, reference, ...result });
+        fs.unlinkSync(sample);
+        fs.unlinkSync(aiff);
+      }
+      return;
+    }
     if (pilot) {
       await pilot.verify(panel, shot);
       stats.recovery = true;
