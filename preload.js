@@ -161,6 +161,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   setUcapikaPracticeActive: (id, active) =>
     ipcRenderer.invoke("ucapika-practice-active", id, active),
   onUcapikaPracticeDismissed: registerListener("ucapika-practice-dismissed", cb => (_, id) => cb(id)),
+  ucapikaBackup: (action, data) => ipcRenderer.invoke("ucapika-backup", action, data),
   ucapikaCloud: (action, options) => ipcRenderer.invoke("ucapika-cloud", action, options),
   ucapikaDelivered: (id) => ipcRenderer.invoke("ucapika-cloud-delivered", id),
   onUcapikaSummary: registerListener("ucapika-summarizing", cb => () => cb()),

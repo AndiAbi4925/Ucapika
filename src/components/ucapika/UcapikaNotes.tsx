@@ -6,6 +6,7 @@ import {
   writeUcapikaNote,
   type UcapikaNote,
 } from "../../lib/ucapikaNotes";
+import { UcapikaBackup } from "./UcapikaBackup";
 import "./ucapikaNotes.css";
 
 const AUTOSAVE_DELAY_MS = 350;
@@ -299,6 +300,18 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
           >
             Retry loading notes
           </button>
+        )}
+        {spaceId != null && (
+          <UcapikaBackup
+            disabled={busy || confirming}
+            note={editor?.status === "saved" ? editor.saved : null}
+            restore={async ({ title, content }) => {
+              const restored = await writeUcapikaNote(spaceId, title, content, null);
+              if (!restored) throw new Error();
+              setNotes((items) => rememberNote(items, restored));
+              if (await open(restored)) setSearch("");
+            }}
+          />
         )}
         {spaceId != null && !editor && <p>Choose a note or start a new one.</p>}
         {editor && (

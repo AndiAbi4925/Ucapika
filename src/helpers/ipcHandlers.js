@@ -2916,6 +2916,7 @@ class IPCHandlers {
 
     if (app.getName?.() === "Ucapika") {
       require("./ucapikaCloud").registerCloud(ipcMain, this, app);
+      require("./ucapikaBackup").registerBackup(ipcMain, this);
     }
 
     ipcMain.handle("ucapika-practice-active", (event, id, active) => {

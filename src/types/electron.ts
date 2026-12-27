@@ -1811,6 +1811,16 @@ declare global {
       stopOnboardingDemo?: (id: string) => Promise<boolean>;
       publishOnboardingDemoEvent?: (event: Omit<OnboardingDemoEvent, "demoId">) => Promise<boolean>;
       onOnboardingDemoEvent?: (callback: (event: OnboardingDemoEvent) => void) => () => void;
+      ucapikaBackup: (
+        action: "status" | "connect" | "disconnect" | "list" | "upload" | "delete" | "restore",
+        data?: { id: string } | { title: string; content: string }
+      ) => Promise<{
+        available?: boolean;
+        error?: string;
+        connected?: boolean;
+        note?: { title: string; content: string };
+        items?: { id: string; time: string; bytes: number }[];
+      }>;
       ucapikaCloud: (
         action: "status" | "consent" | "transcribe" | "export" | "delete" | "cancel",
         options?: { id?: string; audio?: ArrayBuffer; enabled?: boolean; note?: boolean }
