@@ -172,6 +172,7 @@ function backupSession(clientId, flow, request = fetch) {
 function registerBackup(ipc, owner) {
   const id = process.env.UCAPIKA_GOOGLE_CLIENT_ID;
   let session;
+  let generation = 0;
   ipc.handle("ucapika-backup", async (event, action, data) => {
     if (
       !isFromWindow(event, owner.windowManager.controlPanelWindow) ||
@@ -186,9 +187,14 @@ function registerBackup(ipc, owner) {
       });
     }
     const current = session;
-    if (action === "disconnect") return current(action);
+    if (action === "disconnect") {
+      generation++;
+      return current(action);
+    }
+    const ticket = generation;
     try {
       const policy = await owner.refreshEffectivePolicy(event);
+      if (ticket !== generation) return { error: "signed-out" };
       if (
         policy.success &&
         policy.status === "unmanaged" &&

@@ -18,7 +18,7 @@ export function UcapikaBackup({
   const [status, setStatus] = useState("");
   const [items, setItems] = useState<Snapshot[]>([]);
   const [remove, setRemove] = useState("");
-  const attempt = useRef(0);
+  const attempt = useRef({ id: 0 }).current;
   useEffect(() => {
     if (!api) return;
     let active = true;
@@ -31,16 +31,16 @@ export function UcapikaBackup({
       .catch(() => {});
     return () => {
       active = false;
-      attempt.current++;
+      attempt.id++;
     };
-  }, [api]);
+  }, [api, attempt]);
   if (!available) return null;
 
   async function run(
     action: "connect" | "disconnect" | "upload" | "restore" | "delete" | "list",
     id = ""
   ) {
-    const ticket = ++attempt.current;
+    const ticket = ++attempt.id;
     setWorking(action);
     setStatus("");
     setRemove("");
@@ -49,7 +49,7 @@ export function UcapikaBackup({
         action,
         action === "upload" && note ? { title: note.title, content: note.content } : { id }
       );
-      if (ticket !== attempt.current) return;
+      if (ticket !== attempt.id) return;
       if (result.error || result.available === false) throw new Error();
       if (action === "disconnect") {
         setItems([]);
@@ -67,13 +67,13 @@ export function UcapikaBackup({
       if (action === "upload") setStatus("Backed up to Drive.");
       if (action === "delete") setStatus("Deleted the backup from Drive.");
       const list = action === "list" ? result : await api("list");
-      if (ticket !== attempt.current) return;
+      if (ticket !== attempt.id) return;
       if (!list.items) throw new Error();
       setItems(list.items);
       if (!list.items.length) setStatus("No backups in Drive.");
     } catch {
       const state = await api("status").catch(() => null);
-      if (ticket !== attempt.current) return;
+      if (ticket !== attempt.id) return;
       if (!state?.connected) {
         setItems([]);
         setConnected(false);
@@ -84,7 +84,7 @@ export function UcapikaBackup({
           : "Couldn’t connect. Sign in to try again."
       );
     } finally {
-      if (ticket === attempt.current) setWorking("");
+      if (ticket === attempt.id) setWorking("");
     }
   }
   const locked = disabled || !!working;
