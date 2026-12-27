@@ -41,6 +41,7 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
   const [spaceId, setSpaceId] = useState<number | null>(null);
   const [editor, setEditor] = useState<Draft | null>(null);
   const [search, setSearch] = useState("");
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -129,6 +130,7 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
       if (note && draft.current?.saved?.id === note.id) return true;
       if (draft.current && !(await saveDraft(draft.current))) return false;
       if (!mounted.current || request !== openRequest.current) return false;
+      setCopied(false);
       const next = makeDraft(note);
       draft.current = next;
       refreshDraft(next);
@@ -165,12 +167,25 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
   function change(field: "title" | "content", value: string) {
     const item = draft.current;
     if (!item) return;
+    setCopied(false);
     item[field] = value;
     item.status = "saving";
     refreshDraft(item);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void saveDraft(item), AUTOSAVE_DELAY_MS);
   }
+
+  useEffect(() => {
+    const flush = () => {
+      if (draft.current?.status === "saving") void saveDraft(draft.current);
+    };
+    window.addEventListener("blur", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("blur", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [saveDraft]);
 
   async function startNote() {
     if (await open(null)) requestAnimationFrame(() => titleInput.current?.focus());
@@ -200,9 +215,11 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
     setError("");
     try {
       // Finish queued writes before removing their row.
-      await saveDraft(item);
+      if (!(await saveDraft(item))) return;
       const result = await window.electronAPI.deleteNote(id);
       if (!result.success) throw new Error("Delete failed");
+      if (localStorage.getItem("ucapikaNewestNote") === String(id))
+        localStorage.removeItem("ucapikaNewestNote");
       setNotes((items) => items.filter((note) => note.id !== id));
       if (draft.current === item) {
         draft.current = null;
@@ -334,6 +351,22 @@ export function UcapikaNotes({ openNoteId }: { openNoteId?: number | null }) {
               )}
               {editor.saved && !confirming && (
                 <div className="uc-actions">
+                  <button
+                    type="button"
+                    className="uc-button"
+                    disabled={busy || !editor.content.trim()}
+                    onClick={async () => {
+                      try {
+                        const result = await window.electronAPI.writeClipboard(editor.content);
+                        if (result?.success === false) throw new Error();
+                        setCopied(true);
+                      } catch {
+                        setError("Couldn’t copy. Select the text and copy it with your keyboard.");
+                      }
+                    }}
+                  >
+                    {copied ? "Copied" : "Copy"}
+                  </button>
                   <button
                     className="uc-button"
                     type="button"
