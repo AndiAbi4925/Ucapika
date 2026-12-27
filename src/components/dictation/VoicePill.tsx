@@ -77,6 +77,7 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
   },
   ref
 ) {
+  const branded = !agentMode && globalThis.window?.electronAPI?.product === "ucapika";
   const isRecording = state === "recording";
   const showCountdown = isRecording && secondsRemaining !== null;
   const isProcessing = state === "processing";
@@ -86,7 +87,7 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
   // identities; only the palette differs. It lights for the real thinking
   // state alone — glowing during the entrance or while listening would read
   // as work already in flight before any transcript exists.
-  const showSignalGlow = !isUnavailable && isThinking;
+  const showSignalGlow = !branded && !isUnavailable && isThinking;
   const isPanel = variant === "panel";
   const collapseToIdentity = collapseToLogo || isThinking;
   const showCompactPill =
@@ -148,15 +149,23 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
             showExpandChevron ? "translate-y-1 scale-75 opacity-0" : "scale-100 opacity-100"
           )}
         >
-          <VoiceIdentityIcon
-            size={identitySize}
-            agentMode={agentMode}
-            className={cn(
-              "transition-[width,height] duration-200",
-              state === "idle" && "text-foreground",
-              (isUnavailable || isProcessing) && "animate-pulse"
-            )}
-          />
+          {branded ? (
+            isRecording ? (
+              <span className="uc-stop-mark" />
+            ) : (
+              <span className="uc-recorder-logo" />
+            )
+          ) : (
+            <VoiceIdentityIcon
+              size={identitySize}
+              agentMode={agentMode}
+              className={cn(
+                "transition-[width,height] duration-200",
+                state === "idle" && "text-foreground",
+                (isUnavailable || isProcessing) && "animate-pulse"
+              )}
+            />
+          )}
         </span>
         <ChevronUp
           className={cn(
@@ -192,24 +201,27 @@ export const VoicePill = forwardRef<HTMLDivElement, VoicePillProps>(function Voi
           style={{ opacity: showCompactPill && waveformVisible && !isRecording ? 1 : 0 }}
           aria-hidden="true"
         >
-          {RESTING_WAVE_HEIGHTS.map((height, index) => (
-            <span
-              key={`${height}-${index}`}
-              className="w-0.5 rounded-full bg-current"
-              style={{ height }}
-            />
-          ))}
+          {!branded &&
+            RESTING_WAVE_HEIGHTS.map((height, index) => (
+              <span
+                key={`${height}-${index}`}
+                className="w-0.5 rounded-full bg-current"
+                style={{ height }}
+              />
+            ))}
         </div>
-        <PillWaveform
-          getLevel={getAudioLevel}
-          active={isRecording && !showCountdown}
-          className={cn(
-            "absolute inset-0 transition-opacity duration-200 ease-out",
-            showCompactPill && waveformVisible && isRecording && !showCountdown
-              ? "opacity-100"
-              : "opacity-0"
-          )}
-        />
+        {(isRecording || !branded) && (
+          <PillWaveform
+            getLevel={getAudioLevel}
+            active={isRecording && !showCountdown}
+            className={cn(
+              "absolute inset-0 transition-opacity duration-200 ease-out",
+              showCompactPill && waveformVisible && isRecording && !showCountdown
+                ? "opacity-100"
+                : "opacity-0"
+            )}
+          />
+        )}
         {showCountdown && (
           <span
             className="voice-pill-countdown"

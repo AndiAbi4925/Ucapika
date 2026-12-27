@@ -543,3 +543,50 @@
   outline: 2px solid var(--uc-focus);
   outline-offset: 1px;
 }
+
+.uc-stop-mark {
+  display: block;
+  margin: 4px;
+  height: 14px;
+  width: 14px;
+  background: #ff7878;
+  border-radius: 3px;
+}
+.uc-elapsed,
+.uc-transcribing {
+  pointer-events: none;
+  background: var(--uc-ink);
+  color: var(--uc-paper);
+  font: 650 13px/1.3 var(--uc-ui);
+  font-variant-numeric: tabular-nums;
+}
+.uc-elapsed {
+  width: 47px;
+  padding-block: 7px;
+  text-align: center;
+  border-radius: 10px;
+  margin-inline-end: 3px;
+}
+.uc-transcribing {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  width: max-content;
+  max-width: 184px;
+  border-radius: 10px;
+  padding: 6px 9px;
+}
+.voice-pill-position-bottom-right .uc-transcribing { right: 0; }
+.voice-pill-position-center .uc-transcribing { left: 50%; transform: translateX(-50%); }
+@media (prefers-reduced-motion: reduce) {
+  .dictation-window *, .uc-recovery-card * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.uc-recorder-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url("../assets/ucapika-mark.svg") center / contain no-repeat;
+}

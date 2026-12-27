@@ -19,6 +19,7 @@ import { isAgentAllowed } from "./stores/policyRules";
 import { usePolicyStore } from "./stores/policyStore";
 import { useTranscriptionContextAllowed } from "./hooks/usePolicy";
 import { meetingStartRefusalKey } from "./helpers/trayActionPolicy";
+import { RecorderStatus } from "./components/dictation/RecorderStatus";
 import { VoicePill } from "./components/dictation/VoicePill";
 import { LiveTranscriptPanel } from "./components/dictation/LiveTranscriptPanel";
 import { VoiceModePanelCore } from "./components/dictation/VoiceModePanelCore";
@@ -61,6 +62,20 @@ export default function App() {
     useToast();
   const { t } = useTranslation();
   const { hotkey } = useHotkey();
+  const ucapika = window.electronAPI?.product === "ucapika";
+  const hintRef = useRef(null);
+  useEffect(
+    () =>
+      window.electronAPI?.onUcapikaReady?.(() => {
+        if (hintRef.current) dismiss(hintRef.current);
+        hintRef.current = toast({
+          title: "Ready to record?",
+          description: "Double-press Fn to start",
+          duration: 2200,
+        });
+      }),
+    [dismiss, toast]
+  );
   const { isDragging, handleMouseDown, handleMouseUp } = useWindowDrag();
 
   const [dragStartPos, setDragStartPos] = useState(null);
@@ -178,7 +193,7 @@ export default function App() {
 
   const recording = useAudioRecording(toast, {
     onToggle: handleDictationToggle,
-    onDemoEvent: publishOnboardingDemoEvent,
+    onDemoEvent: ucapika ? undefined : publishOnboardingDemoEvent,
     onOnboardingAssistantCommand: runOnboardingAssistantDemo,
     dismissDictationError,
     onDictationError: handleDictationError,
@@ -198,6 +213,12 @@ export default function App() {
     getAudioLevel,
   } = recording;
   const isVisuallyProcessing = isProcessing || isPreparing || isStopping;
+  useEffect(() => {
+    if ((isRecording || isVisuallyProcessing) && hintRef.current) {
+      dismiss(hintRef.current);
+      hintRef.current = null;
+    }
+  }, [isRecording, isVisuallyProcessing, dismiss]);
 
   const liveTranscript = useLiveTranscriptPanel({
     resizeToContent: resizeLiveTranscriptToContent,
@@ -401,7 +422,7 @@ export default function App() {
   const getMicTooltip = () => {
     switch (micState) {
       case "recording":
-        return t("app.mic.recording");
+        return ucapika ? "Stop recording" : t("app.mic.recording");
       case "unavailable":
         return t("app.mic.waitingForMicrophone");
       case "processing":
@@ -432,7 +453,7 @@ export default function App() {
   // inside the Live Transcript panel, where the pill is already headless and
   // the classic bordered circle stays (with the same emergence motion).
   const [cancelSkinActive, setCancelSkinActive] = useState(false);
-  const cancelFused = !liveTranscript.open;
+  const cancelFused = !ucapika && !liveTranscript.open;
   // isCompactPill tracks the pill's footprint through the entrance phases
   // (logo-collapsed thinking renders 40×40 even while recording). These are
   // targets, not rendered sizes: the pill transitions between footprints over
@@ -521,6 +542,13 @@ export default function App() {
             }
           }}
         >
+          {ucapika && !panelMounted && (
+            <RecorderStatus
+              recording={isRecording}
+              processing={isProcessing || isStopping}
+              preparing={isPreparing}
+            />
+          )}
           <PillTooltip
             content={canReopenLiveTranscript ? t("transcriptionPreview.label") : micTooltip}
             disabled={panelMounted}
@@ -530,7 +558,7 @@ export default function App() {
               ref={buttonRef}
               variant={panelOpen ? "panel" : "floating"}
               state={commonPillState}
-              expanded={!panelOpen && isCompactPill}
+              expanded={!panelOpen && isCompactPill && (!ucapika || isRecording)}
               collapseToLogo={listeningEntrance.collapseToLogo}
               waveformVisible={listeningEntrance.waveformVisible}
               waveformOnlyWhileRecording={panelMounted}
@@ -544,9 +572,11 @@ export default function App() {
               role={pillIsInteractive ? "button" : "status"}
               tabIndex={pillIsInteractive ? 0 : undefined}
               aria-label={
-                canReopenLiveTranscript || liveTranscript.mounted
-                  ? t("transcriptionPreview.label")
-                  : micTooltip
+                ucapika && isRecording && !canReopenLiveTranscript
+                  ? "Stop recording"
+                  : canReopenLiveTranscript || liveTranscript.mounted
+                    ? t("transcriptionPreview.label")
+                    : micTooltip
               }
               onMouseDown={(e) => {
                 if (panelMounted) {
@@ -596,7 +626,9 @@ export default function App() {
             />
           </PillTooltip>
           <LiquidCancelButton
-            visible={voicePillInteraction.cancelVisible}
+            visible={
+              voicePillInteraction.cancelVisible || (ucapika && (isRecording || isProcessing))
+            }
             fused={cancelFused}
             pillWidth={cancelPillFootprint.width}
             pillHeight={cancelPillFootprint.height}

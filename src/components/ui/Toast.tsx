@@ -377,6 +377,7 @@ const Toast: React.FC<
       onMouseLeave={handleMouseLeave}
     >
       <ToastCard
+        className={window.electronAPI?.product === "ucapika" ? "uc-recovery-card" : undefined}
         title={title}
         description={rawError ? undefined : description}
         descriptionHotkey={descriptionHotkey}
