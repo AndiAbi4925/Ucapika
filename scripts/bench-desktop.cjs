@@ -10,7 +10,11 @@ const { once } = require("node:events");
 const [target, out, input, tiny] = process.argv.slice(2);
 const testPilot = input === "--pilot-test";
 const languageTest = input === "--languages";
-const wav = testPilot || languageTest ? null : input;
+const latencyTest = input === "--latency";
+const wav = testPilot || languageTest || latencyTest ? null : input;
+if (latencyTest && (!tiny || !process.argv[6])) {
+  throw new Error("Pass --latency /path/to/ggml-tiny.bin /path/to/synthetic.wav");
+}
 let pilot;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ucapika-bench-"));
 const profile = path.join(scratch, "profile");
@@ -40,6 +44,7 @@ function sample(pid) {
 }
 async function bench() {
   if (testPilot) pilot = await require("./smoke-guest-recovery.cjs").fixture();
+  const epoch = Date.now();
   const start = performance.now();
   const child = spawn(
     path.resolve(target),
@@ -47,8 +52,9 @@ async function bench() {
       "--user-data-dir=" + profile,
       "--remote-debugging-port=0",
       "--remote-debugging-address=127.0.0.1",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
+      ...(latencyTest
+        ? []
+        : ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]),
       ...(wav ? ["--use-file-for-fake-audio-capture=" + path.resolve(wav)] : []),
     ],
     {
@@ -74,6 +80,7 @@ async function bench() {
     while (!fs.existsSync(file) && performance.now() - start < 30000 && child.exitCode === null)
       await delay(30);
     const port = fs.readFileSync(file, "utf8").split("\n")[0];
+    stats.portMs = Math.round(performance.now() - start);
     const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
     const context = browser.contexts()[0];
     context.on("request", (r) => {
@@ -89,6 +96,51 @@ async function bench() {
     await panel.locator("nav[aria-label=Primary]").waitFor();
     stats.startMs = Math.round(performance.now() - start);
     const shot = async (name) => panel.screenshot({ path: path.join(out, name + ".png") });
+    if (latencyTest) {
+      // Keep the bytes fixed across processes. Separate first inference from
+      // warm requests, and renderer load from Playwright's visibility polling.
+      await delay(500);
+      stats.windows = await Promise.all(
+        context.pages().map((page) =>
+          page.evaluate((epoch) => {
+            const nav = performance.getEntriesByType("navigation")[0];
+            const paint = performance.getEntriesByName("first-contentful-paint")[0];
+            const relative = (t) => (t ? Math.round(performance.timeOrigin - epoch + t) : null);
+            return {
+              panel: location.search.includes("panel=true"),
+              navigation: Math.round(performance.timeOrigin - epoch),
+              loaded: relative(nav?.loadEventEnd),
+              paint: relative(paint?.startTime),
+            };
+          }, epoch)
+        )
+      );
+      stats.permissions = await panel.evaluate(async () => ({
+        microphone: (await window.electronAPI.checkMicrophoneAccess()).status,
+        accessibility: await window.electronAPI.checkAccessibilityPermission(true),
+      }));
+      stats.transcriptions = await panel.evaluate(async (encoded) => {
+        const audio = Uint8Array.fromBase64(encoded).buffer;
+        const results = [];
+        let reference;
+        for (let i = 0; i < 4; i++) {
+          const from = performance.now();
+          const reply = await window.electronAPI.transcribeLocalWhisper(audio, {
+            model: "tiny",
+            language: "en",
+          });
+          if (!reply.success || !reply.text?.trim()) throw new Error("No local transcript");
+          reference ??= reply.text;
+          results.push({
+            ms: Math.round(performance.now() - from),
+            chars: reply.text.length,
+            matchesFirst: reply.text === reference,
+          });
+        }
+        return results;
+      }, fs.readFileSync(process.argv[6]).toString("base64"));
+      return;
+    }
     if (languageTest) {
       stats.samples = [];
       for (const [voice, reference] of [
