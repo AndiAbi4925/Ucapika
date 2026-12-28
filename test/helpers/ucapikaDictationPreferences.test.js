@@ -142,7 +142,7 @@ test("a consented take uses the captured note destination, stops on provider fai
   storage.setItem("ucapikaDestination", "dictate");
   const audio = new Blob(["synthetic"]);
   const run = () => manager.processAudio(audio, { rawWav: audio });
-  window.electronAPI.ucapikaCloud = async (action, data) => {
+  globalThis.window.electronAPI.ucapikaCloud = async (action, data) => {
     calls.push({ action, data });
     return { id: "test", text: INDONESIAN, summary: "Ringkasan." };
   };
@@ -153,7 +153,7 @@ test("a consented take uses the captured note destination, stops on provider fai
   assert.equal(results[0].summary, "Ringkasan.");
   assert.equal(results[0].recoveryId, "test");
   manager.isProcessing = true;
-  window.electronAPI.ucapikaCloud = async () => ({ error: "offline", id: "failed" });
+  globalThis.window.electronAPI.ucapikaCloud = async () => ({ error: "offline", id: "failed" });
   await run();
   assert.equal(results.length, 1);
   assert.match(errors[0].description, /retry/);
@@ -161,7 +161,7 @@ test("a consented take uses the captured note destination, stops on provider fai
   manager.isProcessing = true;
   let release;
   const started = new Promise((resolve) => {
-    window.electronAPI.ucapikaCloud = async (action) => {
+    globalThis.window.electronAPI.ucapikaCloud = async (action) => {
       if (action === "cancel") {
         release({ text: "stale" });
         return {};
