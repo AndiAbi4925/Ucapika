@@ -873,12 +873,10 @@ class WhisperServerManager extends EventEmitter {
     const startTime = Date.now();
     let pollCount = 0;
 
-    // Poll every 100ms during startup (faster than ongoing health checks at 5000ms)
-    // This saves 0-400ms average vs 500ms polling
-    const STARTUP_POLL_INTERVAL_MS = 100;
+    const child = this.process;
 
     while (Date.now() - startTime < timeoutMs) {
-      if (this._stopRequested) {
+      if (this._stopRequested || (this.process && this.process !== child)) {
         throw Object.assign(new Error("whisper-server startup interrupted by stop"), {
           isStopped: true,
         });
@@ -893,7 +891,10 @@ class WhisperServerManager extends EventEmitter {
       }
 
       pollCount++;
-      if (await this.checkHealth()) {
+      const healthy = await this.checkHealth();
+      // Stop, exit or replacement can race an outstanding HTTP response.
+      if (this._stopRequested || child !== this.process || child.killed) continue;
+      if (healthy) {
         this.ready = true;
         debugLogger.debug("whisper-server ready", {
           startupTimeMs: Date.now() - startTime,
@@ -902,7 +903,12 @@ class WhisperServerManager extends EventEmitter {
         return;
       }
 
-      await new Promise((resolve) => setTimeout(resolve, STARTUP_POLL_INTERVAL_MS));
+      // Tiny commonly binds just past 100 ms on Apple Silicon. Check more
+      // closely during that first quarter second, then back off for large
+      // models and GPU compilation. Steady-state health checks are unchanged.
+      const elapsed = Date.now() - startTime;
+      const interval = process.platform === "darwin" && elapsed < 250 ? 20 : 100;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(interval, timeoutMs - elapsed)));
     }
 
     throw new Error(`whisper-server failed to start within ${timeoutMs}ms`);
