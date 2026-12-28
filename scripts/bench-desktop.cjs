@@ -159,8 +159,12 @@ async function bench(relaunch = false) {
           const sink = graph.createMediaStreamDestination();
           source.connect(sink);
           await graph.resume();
-          source.start();
-          navigator.mediaDevices.getUserMedia = async () => sink.stream.clone();
+          let started = false;
+          navigator.mediaDevices.getUserMedia = async () => {
+            if (!started) source.start();
+            started = true;
+            return sink.stream.clone();
+          };
         }, fs.readFileSync(process.argv[6]).toString("base64"));
         await delay(1000);
         const running = () =>
@@ -170,10 +174,37 @@ async function bench(relaunch = false) {
         await recorder.getByRole("timer").waitFor();
         await delay(5100);
         stats.duringCapture = await running();
-        const startStop = performance.now();
-        await recorder.getByLabel("Stop recording").click();
-        await recorder.getByText("Your recording has been saved.").waitFor();
-        stats.stopToSavedMs = Math.round(performance.now() - startStop);
+        // Measure inside the renderer so Playwright's retry backoff cannot
+        // round two different latencies to the same polling interval.
+        const stop = recorder.getByLabel("Stop recording");
+        const roundTrip = performance.now();
+        stats.stopToSavedMs = await stop.evaluate(
+          (button) =>
+            new Promise((resolve, reject) => {
+              const saved = () =>
+                document.body.innerText.includes("Your recording has been saved.");
+              if (saved()) throw new Error("Stale notification before Stop");
+              const observer = new MutationObserver(() => {
+                if (!saved()) return;
+                observer.disconnect();
+                clearTimeout(timer);
+                resolve(Math.round(performance.now() - clicked));
+              });
+              const timer = setTimeout(() => {
+                observer.disconnect();
+                reject(new Error("No saved confirmation"));
+              }, 30000);
+              observer.observe(document.body, {
+                subtree: true,
+                childList: true,
+                characterData: true,
+              });
+              const clicked = performance.now();
+              button.click();
+            })
+        );
+        stats.roundTripMs = Math.round(performance.now() - roundTrip);
+        assert.ok(Number.isFinite(stats.stopToSavedMs));
         const editor = panel.locator(".uc-notes-editor textarea");
         await editor.waitFor();
         stats.chars = (await editor.inputValue()).trim().length;
