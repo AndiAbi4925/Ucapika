@@ -1,5 +1,7 @@
 # Performance and scope
 
+The [Mac follow-up](MAC-FOLLOWUP.md) records native results and the remaining hardware checks for the later build.
+
 No general speedup is established. The redundant PCM allocation is gone. Launch, recording CPU and local transcription medians were slightly worse in this small paired sample. A native shell migration needs stronger evidence.
 
 ## Mac measurements

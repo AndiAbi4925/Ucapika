@@ -1,5 +1,7 @@
 # Native acceptance checklist
 
+The [Mac follow-up](MAC-FOLLOWUP.md) records native results and the remaining hardware checks for the later build.
+
 Use a disposable profile, synthetic text, a test microphone and no personal notes. Record OS version, CPU, display scale, keyboard model, app version, run ID and permission state. Keep hosted inference disabled until explicitly authorized. A build or browser pass alone cannot sign off these cases.
 
 ## First launch and permissions

@@ -1,5 +1,7 @@
 # Ucapika revision handoff
 
+[Mac follow-up, native checks and updated latency measurements](MAC-FOLLOWUP.md) cover the changes after the installer matrix below.
+
 Review [the product diff](https://github.com/AndiAbi4925/Ucapika/compare/1a2d0bed77610748778ead264098fd28c308abb8...revision/ucapika-performance-ux) against the application branch. The repository default branch contains only a README. The application baseline was 1a2d0bed7. This revision uses a dedicated worktree to preserve the original checkout and two pre-existing uncommitted import fixes. Neither main nor the stable release was changed. There is no public inference endpoint or activated paid service.
 
 ## Changelog
@@ -19,7 +21,7 @@ Review [the product diff](https://github.com/AndiAbi4925/Ucapika/compare/1a2d0be
 
 ## Verification
 
-The final application source is [d9205aeed](https://github.com/AndiAbi4925/Ucapika/commit/d9205aeed). Later branch changes are tests, the benchmark driver and documentation. No runtime dependency was added.
+The application source for the original installer matrix is [d9205aeed](https://github.com/AndiAbi4925/Ucapika/commit/d9205aeed). The first handoff ends at 60757daed. See the follow-up for subsequent source changes. No runtime dependency was added.
 
 | Check | Observed result |
 |---|---|
