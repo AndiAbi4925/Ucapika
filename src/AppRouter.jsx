@@ -38,6 +38,29 @@ const UcapikaWindow = React.lazy(() =>
 );
 const AgentWindow = React.lazy(() => import("./components/agent/AgentWindow.tsx"));
 
+// At login the recorder can be the only window. Restore the local guest
+// route only after policy resolution, without prompting from the menu bar.
+function UcapikaRecorder() {
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api || localStorage.getItem("onboardingCompleted") !== "true") return;
+    let active = true;
+    void api.setOnboardingActive?.(false);
+    if (api.getPlatform?.() === "darwin") {
+      void api
+        .checkAccessibilityPermission(true)
+        .then((trusted) => {
+          if (active && trusted) api.markMacAccessibilityFeaturesReady?.();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+  return <App />;
+}
+
 export default function AppRouter() {
   useTheme();
   const { t } = useTranslation();
@@ -101,7 +124,7 @@ export default function AppRouter() {
         <UcapikaWindow />
       </Suspense>
     ) : (
-      <App />
+      <UcapikaRecorder />
     );
   }
 

@@ -54,7 +54,7 @@ async function createRouterHarness(t, initialStorage = {}) {
       `,
       "/lib/auth": `export async function signOut() {}`,
       "/components/ui/button": `export function Button({ children }) { return children; }`,
-      "/utils/windowContext.ts": `export const isControlPanelWindow = () => true; export const isAgentWindow = () => false;`,
+      "/utils/windowContext.ts": `export const isControlPanelWindow = () => !globalThis.__appRouterOnboardingTest.recorder; export const isAgentWindow = () => false;`,
       "/components/ControlPanel.tsx": `export default function ControlPanel() { return "control-panel"; }`,
       "/components/agent/AgentWindow.tsx": `export default function AgentWindow() { return null; }`,
       "/services/SyncService.js": `export const syncService = { startAutoSync() {} };`,
@@ -91,7 +91,7 @@ async function createRouterHarness(t, initialStorage = {}) {
     state.policy.status = "managed";
     await render();
   };
-  return { container, storage, flow, render, reloadAfterSignIn };
+  return { container, storage, flow, render, reloadAfterSignIn, state };
 }
 
 test("required first sign-in preserves onboarding across the OAuth reload", async (t) => {
@@ -147,3 +147,36 @@ test("required reauthentication does not restart completed guest onboarding", as
   assert.equal(storage.getItem("onboardingCompleted"), "true");
   assert.equal(storage.getItem(flow.ONBOARDING_SESSION_KEY), null);
 });
+
+for (const [completed, trusted] of [
+  [false, true],
+  [true, false],
+  [true, true],
+]) {
+  test(`guest tray startup with setup=${completed} and Accessibility=${trusted}`, async (t) => {
+    const { state, render } = await createRouterHarness(t, {
+      onboardingCompleted: String(completed),
+    });
+    state.recorder = true;
+    state.policy.requireSignIn = false;
+    const calls = [];
+    window.electronAPI = {
+      getPlatform: () => "darwin",
+      setOnboardingActive: (active) => calls.push(["gate", active]),
+      checkAccessibilityPermission: async (silent) => {
+        calls.push(["silent", silent]);
+        return trusted;
+      },
+      markMacAccessibilityFeaturesReady: () => calls.push(["ready"]),
+    };
+    await render();
+    const expected = completed
+      ? [
+          ["gate", false],
+          ["silent", true],
+        ]
+      : [];
+    if (completed && trusted) expected.push(["ready"]);
+    assert.deepEqual(calls, expected);
+  });
+}

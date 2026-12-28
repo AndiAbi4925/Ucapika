@@ -11,7 +11,8 @@ const [target, out, input, tiny] = process.argv.slice(2);
 const testPilot = input === "--pilot-test";
 const languageTest = input === "--languages";
 const latencyTest = input === "--latency";
-const wav = testPilot || languageTest || latencyTest ? null : input;
+const trayTest = input === "--tray-test";
+const wav = testPilot || languageTest || latencyTest || trayTest ? null : input;
 if (latencyTest && (!tiny || !process.argv[6])) {
   throw new Error("Pass --latency /path/to/ggml-tiny.bin /path/to/synthetic.wav");
 }
@@ -42,7 +43,8 @@ function sample(pid) {
   const group = rows.filter(([id]) => tree.has(id));
   return { cpu: group.reduce((a, r) => a + r[2], 0), rssKiB: group.reduce((a, r) => a + r[3], 0) };
 }
-async function bench() {
+async function bench(relaunch = false) {
+  fs.rmSync(path.join(profile, "DevToolsActivePort"), { force: true });
   if (testPilot) pilot = await require("./smoke-guest-recovery.cjs").fixture();
   const epoch = Date.now();
   const start = performance.now();
@@ -86,6 +88,32 @@ async function bench() {
     context.on("request", (r) => {
       if (/^https?:/.test(r.url())) stats.requests++;
     });
+    if (relaunch) {
+      const assert = require("node:assert/strict");
+      await delay(2400);
+      assert.ok(!context.pages().some((p) => p.url().includes("panel=true")), "unexpected panel");
+      const recorder = context.pages()[0];
+      await recorder.locator(".voice-pill-control").waitFor({ state: "attached", timeout: 5000 });
+      const state = await recorder.evaluate(async () => ({
+        configured: localStorage.getItem("onboardingCompleted") === "true",
+        trusted: await window.electronAPI.checkAccessibilityPermission(true),
+        visible: document.visibilityState,
+        hotkey: await window.electronAPI.getActiveDictationKey(),
+      }));
+      const children = execFileSync("ps", ["-axo", "ppid=,comm="], { encoding: "utf8" });
+      stats.tray = {
+        ...state,
+        listener: children.split("\n").some((line) => {
+          const [parent, ...name] = line.trim().split(/\s+/);
+          return Number(parent) === child.pid && name.join(" ").endsWith("macos-globe-listener");
+        }),
+      };
+      assert.equal(state.configured, true);
+      assert.equal(state.visible, "visible", "pinned recorder stayed hidden after tray launch");
+      if (process.platform === "darwin" && state.trusted)
+        assert.ok(stats.tray.listener, "missing Fn listener");
+      return;
+    }
     let panel;
     while (
       !(panel = context.pages().find((p) => p.url().includes("panel=true"))) &&
@@ -96,6 +124,19 @@ async function bench() {
     await panel.locator("nav[aria-label=Primary]").waitFor();
     stats.startMs = Math.round(performance.now() - start);
     const shot = async (name) => panel.screenshot({ path: path.join(out, name + ".png") });
+    if (trayTest) {
+      const nav = panel.locator("nav[aria-label=Primary]");
+      await nav.getByText("Settings", { exact: true }).click();
+      await panel.getByLabel("Whisper model").selectOption("tiny");
+      await panel.getByLabel("Insert results automatically").uncheck();
+      await panel.getByLabel("Keep the recorder visible when idle").check();
+      await nav.getByText("Dictation", { exact: true }).click();
+      await panel.getByRole("button", { name: /Finish setup|Continue with manual copy/ }).click();
+      await panel.getByLabel("When I use the recording shortcut").selectOption("note");
+      await panel.evaluate(() => window.electronAPI.notifyStartMinimizedChanged(true));
+      await delay(1200);
+      return;
+    }
     if (latencyTest) {
       // Keep the bytes fixed across processes. Separate first inference from
       // warm requests, and renderer load from Playwright's visibility polling.
@@ -258,6 +299,7 @@ async function bench() {
   }
 }
 bench()
+  .then(() => trayTest && bench(true))
   .catch((e) => {
     console.error(e);
     process.exitCode = 1;
