@@ -12,9 +12,12 @@ const testPilot = input === "--pilot-test";
 const languageTest = input === "--languages";
 const latencyTest = input === "--latency";
 const trayTest = input === "--tray-test";
-const wav = testPilot || languageTest || latencyTest || trayTest ? null : input;
-if (latencyTest && (!tiny || !process.argv[6])) {
-  throw new Error("Pass --latency /path/to/ggml-tiny.bin /path/to/synthetic.wav");
+const noteTest = input === "--local-note";
+const wav = testPilot || languageTest || latencyTest || trayTest || noteTest ? null : input;
+if ((latencyTest || noteTest) && (!tiny || !process.argv[6])) {
+  throw new Error(
+    "Pass --latency or --local-note, then /path/to/ggml-tiny.bin /path/to/synthetic.wav"
+  );
 }
 let pilot;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ucapika-bench-"));
@@ -124,7 +127,7 @@ async function bench(relaunch = false) {
     await panel.locator("nav[aria-label=Primary]").waitFor();
     stats.startMs = Math.round(performance.now() - start);
     const shot = async (name) => panel.screenshot({ path: path.join(out, name + ".png") });
-    if (trayTest) {
+    if (trayTest || noteTest) {
       const nav = panel.locator("nav[aria-label=Primary]");
       await nav.getByText("Settings", { exact: true }).click();
       await panel.getByLabel("Whisper model").selectOption("tiny");
@@ -133,6 +136,51 @@ async function bench(relaunch = false) {
       await nav.getByText("Dictation", { exact: true }).click();
       await panel.getByRole("button", { name: /Finish setup|Continue with manual copy/ }).click();
       await panel.getByLabel("When I use the recording shortcut").selectOption("note");
+      if (noteTest) {
+        const assert = require("node:assert/strict");
+        const recorder = context
+          .pages()
+          .find((p) => p !== panel && !p.url().includes("agent=true"));
+        recorder.setDefaultTimeout(30000);
+        await recorder.locator(".voice-pill-control").waitFor();
+        await recorder.evaluate(async (sample) => {
+          if (
+            localStorage.ucapikaCloud === "true" ||
+            localStorage.ucapikaDestination !== "note" ||
+            localStorage.autoPasteEnabled !== "false" ||
+            localStorage.whisperModel !== "tiny"
+          ) {
+            throw new Error("Expected an offline Tiny note with automatic insertion off");
+          }
+          const graph = new AudioContext();
+          const source = graph.createBufferSource();
+          source.buffer = await graph.decodeAudioData(Uint8Array.fromBase64(sample).buffer);
+          source.loop = true;
+          const sink = graph.createMediaStreamDestination();
+          source.connect(sink);
+          await graph.resume();
+          source.start();
+          navigator.mediaDevices.getUserMedia = async () => sink.stream.clone();
+        }, fs.readFileSync(process.argv[6]).toString("base64"));
+        await delay(1000);
+        const running = () =>
+          recorder.evaluate(async () => (await window.electronAPI.whisperServerStatus()).running);
+        stats.beforeCapture = await running();
+        await recorder.locator(".voice-pill-control").click();
+        await recorder.getByRole("timer").waitFor();
+        await delay(5100);
+        stats.duringCapture = await running();
+        const startStop = performance.now();
+        await recorder.getByLabel("Stop recording").click();
+        await recorder.getByText("Your recording has been saved.").waitFor();
+        stats.stopToSavedMs = Math.round(performance.now() - startStop);
+        const editor = panel.locator(".uc-notes-editor textarea");
+        await editor.waitFor();
+        stats.chars = (await editor.inputValue()).trim().length;
+        assert.ok(stats.chars > 0);
+        assert.equal(stats.requests, 0);
+        return;
+      }
       await panel.evaluate(() => window.electronAPI.notifyStartMinimizedChanged(true));
       await delay(1200);
       return;
