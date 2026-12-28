@@ -1,0 +1,496 @@
+{
+  "before": {
+    "runs": [
+      {
+        "platform": "darwin",
+        "requests": 0,
+        "startMs": 1912,
+        "idle": [
+          {
+            "cpu": 0,
+            "rssKiB": 896736
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896384
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896272
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896272
+          },
+          {
+            "cpu": 1,
+            "rssKiB": 886976
+          }
+        ],
+        "overflow": [],
+        "keyboard": "History",
+        "recording": [
+          {
+            "cpu": 3.5000000000000004,
+            "rssKiB": 1002704
+          },
+          {
+            "cpu": 1.7000000000000002,
+            "rssKiB": 965152
+          },
+          {
+            "cpu": 2.3,
+            "rssKiB": 965136
+          },
+          {
+            "cpu": 2.3,
+            "rssKiB": 965152
+          },
+          {
+            "cpu": 1.8,
+            "rssKiB": 965152
+          }
+        ],
+        "asr": {
+          "ms": 8650,
+          "bytes": 81440,
+          "success": true,
+          "chars": 94
+        }
+      },
+      {
+        "platform": "darwin",
+        "requests": 0,
+        "startMs": 1463,
+        "idle": [
+          {
+            "cpu": 1.8,
+            "rssKiB": 898976
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 898544
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 898544
+          },
+          {
+            "cpu": 0.1,
+            "rssKiB": 898544
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 898560
+          }
+        ],
+        "overflow": [],
+        "keyboard": "History",
+        "recording": [
+          {
+            "cpu": 3.1,
+            "rssKiB": 1013696
+          },
+          {
+            "cpu": 1.9000000000000001,
+            "rssKiB": 976128
+          },
+          {
+            "cpu": 2.6,
+            "rssKiB": 975984
+          },
+          {
+            "cpu": 2.9,
+            "rssKiB": 975984
+          },
+          {
+            "cpu": 3.1,
+            "rssKiB": 975952
+          }
+        ],
+        "asr": {
+          "ms": 422,
+          "bytes": 81440,
+          "success": true,
+          "chars": 94
+        }
+      },
+      {
+        "platform": "darwin",
+        "requests": 0,
+        "startMs": 1137,
+        "idle": [
+          {
+            "cpu": 0,
+            "rssKiB": 900384
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 900224
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 900224
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 900192
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 900208
+          }
+        ],
+        "overflow": [],
+        "keyboard": "History",
+        "recording": [
+          {
+            "cpu": 4.8,
+            "rssKiB": 1016800
+          },
+          {
+            "cpu": 3.1,
+            "rssKiB": 979152
+          },
+          {
+            "cpu": 2.7,
+            "rssKiB": 979104
+          },
+          {
+            "cpu": 3.1,
+            "rssKiB": 979104
+          },
+          {
+            "cpu": 2.5,
+            "rssKiB": 979072
+          }
+        ],
+        "asr": {
+          "ms": 406,
+          "bytes": 81440,
+          "success": true,
+          "chars": 94
+        }
+      }
+    ],
+    "pcm": [
+      [
+        {
+          "seconds": 5,
+          "medianMs": 0.05924999999999159,
+          "p95Ms": 0.3212910000000022
+        },
+        {
+          "seconds": 60,
+          "medianMs": 0.523541999999992,
+          "p95Ms": 1.2752499999999998
+        },
+        {
+          "seconds": 240,
+          "medianMs": 1.9780000000000086,
+          "p95Ms": 2.5275839999999903
+        }
+      ],
+      [
+        {
+          "seconds": 5,
+          "medianMs": 0.04625000000000057,
+          "p95Ms": 0.23666699999999707
+        },
+        {
+          "seconds": 60,
+          "medianMs": 0.46108300000000213,
+          "p95Ms": 1.0342500000000001
+        },
+        {
+          "seconds": 240,
+          "medianMs": 1.7246670000000108,
+          "p95Ms": 2.477000000000004
+        }
+      ],
+      [
+        {
+          "seconds": 5,
+          "medianMs": 0.04304099999998812,
+          "p95Ms": 0.0749579999999952
+        },
+        {
+          "seconds": 60,
+          "medianMs": 0.31024999999999636,
+          "p95Ms": 0.9263339999999971
+        },
+        {
+          "seconds": 240,
+          "medianMs": 1.2469580000000065,
+          "p95Ms": 1.9482500000000016
+        }
+      ]
+    ],
+    "privateAppKitProbe": {
+      "runs": 31,
+      "medianMs": 0.8485833313898183,
+      "p95Ms": 1.8899166643677745
+    }
+  },
+  "after": {
+    "runs": [
+      {
+        "platform": "darwin",
+        "requests": 0,
+        "startMs": 1590,
+        "idle": [
+          {
+            "cpu": 2.1,
+            "rssKiB": 897328
+          },
+          {
+            "cpu": 0.2,
+            "rssKiB": 896944
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896784
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896784
+          },
+          {
+            "cpu": 0.1,
+            "rssKiB": 896800
+          }
+        ],
+        "overflow": [],
+        "keyboard": "History",
+        "recording": [
+          {
+            "cpu": 3.6,
+            "rssKiB": 1008992
+          },
+          {
+            "cpu": 2.9,
+            "rssKiB": 971600
+          },
+          {
+            "cpu": 2.6,
+            "rssKiB": 971520
+          },
+          {
+            "cpu": 2.5,
+            "rssKiB": 971520
+          },
+          {
+            "cpu": 2.9,
+            "rssKiB": 971472
+          }
+        ],
+        "asr": {
+          "ms": 489,
+          "bytes": 82406,
+          "success": true,
+          "chars": 92
+        }
+      },
+      {
+        "platform": "darwin",
+        "requests": 0,
+        "startMs": 1202,
+        "idle": [
+          {
+            "cpu": 0,
+            "rssKiB": 896432
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896000
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896000
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896000
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 896016
+          }
+        ],
+        "overflow": [],
+        "keyboard": "History",
+        "recording": [
+          {
+            "cpu": 3.8000000000000003,
+            "rssKiB": 1007792
+          },
+          {
+            "cpu": 3.3,
+            "rssKiB": 970432
+          },
+          {
+            "cpu": 3.6,
+            "rssKiB": 970384
+          },
+          {
+            "cpu": 3.5,
+            "rssKiB": 970384
+          },
+          {
+            "cpu": 5.3,
+            "rssKiB": 970352
+          }
+        ],
+        "asr": {
+          "ms": 360,
+          "bytes": 83372,
+          "success": true,
+          "chars": 102
+        }
+      },
+      {
+        "platform": "darwin",
+        "requests": 0,
+        "startMs": 1556,
+        "idle": [
+          {
+            "cpu": 0.1,
+            "rssKiB": 894960
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 894816
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 894832
+          },
+          {
+            "cpu": 0,
+            "rssKiB": 894832
+          },
+          {
+            "cpu": 0.3,
+            "rssKiB": 894848
+          }
+        ],
+        "overflow": [],
+        "keyboard": "History",
+        "recording": [
+          {
+            "cpu": 4.699999999999999,
+            "rssKiB": 1007456
+          },
+          {
+            "cpu": 3.6,
+            "rssKiB": 970000
+          },
+          {
+            "cpu": 3.3,
+            "rssKiB": 969984
+          },
+          {
+            "cpu": 3.3,
+            "rssKiB": 969984
+          },
+          {
+            "cpu": 3.3000000000000003,
+            "rssKiB": 969664
+          }
+        ],
+        "asr": {
+          "ms": 445,
+          "bytes": 82406,
+          "success": true,
+          "chars": 92
+        }
+      }
+    ],
+    "pcm": [
+      [
+        {
+          "seconds": 5,
+          "medianMs": 0.03175000000004502,
+          "p95Ms": 0.06458299999997053
+        },
+        {
+          "seconds": 60,
+          "medianMs": 0.33825000000001637,
+          "p95Ms": 0.6096660000000043
+        },
+        {
+          "seconds": 240,
+          "medianMs": 1.3631660000000352,
+          "p95Ms": 1.8641250000000014
+        }
+      ],
+      [
+        {
+          "seconds": 5,
+          "medianMs": 0.02883300000000588,
+          "p95Ms": 0.08108300000000668
+        },
+        {
+          "seconds": 60,
+          "medianMs": 0.3261669999999981,
+          "p95Ms": 0.5105840000000086
+        },
+        {
+          "seconds": 240,
+          "medianMs": 1.3441660000000013,
+          "p95Ms": 1.7465839999999844
+        }
+      ],
+      [
+        {
+          "seconds": 5,
+          "medianMs": 0.03241599999999778,
+          "p95Ms": 0.05879099999999937
+        },
+        {
+          "seconds": 60,
+          "medianMs": 0.29845799999999656,
+          "p95Ms": 0.6340000000000003
+        },
+        {
+          "seconds": 240,
+          "medianMs": 1.3704999999999927,
+          "p95Ms": 2.0820420000000013
+        }
+      ]
+    ],
+    "privateAppKitProbe": {
+      "runs": 31,
+      "medianMs": 0.637291665043449,
+      "p95Ms": 0.894458335096715
+    }
+  },
+  "languages": {
+    "platform": "darwin",
+    "requests": 0,
+    "startMs": 1867,
+    "samples": [
+      {
+        "voice": "Samantha",
+        "reference": "Please send the updated budget to Maya on Friday morning.",
+        "text": "Please send the updated budget to myya on Friday morning.",
+        "success": true,
+        "ms": 3684
+      },
+      {
+        "voice": "Damayanti",
+        "reference": "Tolong kirim laporan ke Maya hari Jumat pukul tiga sore.",
+        "text": "Tolong kirim laporan ke Maya hari Jumat pukul 3 sore.",
+        "success": true,
+        "ms": 3908
+      },
+      {
+        "voice": "Damayanti",
+        "reference": "Tolong kirim revised budget ke Maya sebelum meeting hari Jumat.",
+        "text": "Tolong kirim revised budget ke Maya sebelum meeting hari Jumat.",
+        "success": true,
+        "ms": 3777
+      }
+    ]
+  }
+}
