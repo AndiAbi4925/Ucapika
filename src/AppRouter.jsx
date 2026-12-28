@@ -1,6 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import App from "./App.jsx";
 import MeetingNotificationOverlay from "./components/MeetingNotificationOverlay.tsx";
 import { PermissionGuideOverlay } from "./components/onboarding/PermissionGuideOverlay";
 import ReauthenticationScreen from "./components/ReauthenticationScreen.tsx";
@@ -29,6 +28,8 @@ const isOnboardingInProgress = () =>
   localStorage.getItem(LEGACY_ONBOARDING_STEP_KEY) !== null ||
   localStorage.getItem(ONBOARDING_SESSION_KEY) !== null;
 
+// Keep capture, waveform and delivery code out of the settings and note windows.
+const App = React.lazy(() => import("./App.jsx"));
 const ControlPanel = React.lazy(() => import("./components/ControlPanel.tsx"));
 const OnboardingFlow = React.lazy(() => import("./components/OnboardingFlow.tsx"));
 const UcapikaWindow = React.lazy(() =>
@@ -124,7 +125,9 @@ export default function AppRouter() {
         <UcapikaWindow />
       </Suspense>
     ) : (
-      <UcapikaRecorder />
+      <Suspense fallback={null}>
+        <UcapikaRecorder />
+      </Suspense>
     );
   }
 
@@ -358,7 +361,9 @@ function MainApp() {
       <BackgroundModelDownloadTray />
     </Suspense>
   ) : (
-    <App />
+    <Suspense fallback={null}>
+      <App />
+    </Suspense>
   );
 }
 

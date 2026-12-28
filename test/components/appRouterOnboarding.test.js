@@ -72,6 +72,7 @@ async function createRouterHarness(t, initialStorage = {}) {
   const flow = await vite.ssrLoadModule("/components/onboarding/flow.ts");
   await Promise.all([
     vite.ssrLoadModule("/components/OnboardingFlow.tsx"),
+    vite.ssrLoadModule("/App.jsx"),
     vite.ssrLoadModule("/components/ControlPanel.tsx"),
   ]);
   root = createRoot(container);
@@ -160,7 +161,7 @@ for (const [completed, trusted] of [
     state.recorder = true;
     state.policy.requireSignIn = false;
     const calls = [];
-    window.electronAPI = {
+    globalThis.window.electronAPI = {
       getPlatform: () => "darwin",
       setOnboardingActive: (active) => calls.push(["gate", active]),
       checkAccessibilityPermission: async (silent) => {

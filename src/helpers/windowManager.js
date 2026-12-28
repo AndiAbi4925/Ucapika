@@ -1834,7 +1834,8 @@ class WindowManager {
     this.hideDictationPanel();
     this._onboardingActive = false;
     if (!this._floatingIconAutoHide) this.showDictationPanel();
-    this.agentWindow?.prewarm();
+    // AgentWindowManager queues the first action while loading on demand.
+    // Ordinary dictation and notes need no third Chromium renderer.
     return true;
   }
 
