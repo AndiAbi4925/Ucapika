@@ -1,8 +1,10 @@
 # Ucapika revision
 
+[Read the changelog, outcomes and release decisions](REPORT.md).
+
 ## Scope and baseline
 
-GitHub HEAD cfaa544a4 has only README.md. The product branch tip 1a2d0bed7 is the baseline. No merge, release, paid service or remote inference is part of this branch. Use Node 24, npm ci and the platform build in UCAPIKA.md. The fork routes its panel directly to UcapikaWindow. Upstream account, team, meeting and onboarding screens are not the product's six panel sections.
+GitHub HEAD cfaa544a4 has only README.md. The product branch tip 1a2d0bed7 is the baseline. This work includes a private pilot adapter. No branch was merged, no release was published and no paid service or remote inference was activated. Use Node 24, npm ci and the platform build in UCAPIKA.md. The fork routes its panel directly to UcapikaWindow. Upstream account, team, meeting and onboarding screens are not the product's six panel sections.
 
 | Priority | Observation at baseline | Acceptance |
 |---|---|---|

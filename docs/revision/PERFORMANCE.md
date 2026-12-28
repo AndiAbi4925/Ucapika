@@ -4,7 +4,7 @@ No general speedup is established. The redundant PCM allocation is gone. Launch,
 
 ## Mac measurements
 
-[Raw measurements](measurements.json) include process-tree samples, per-run ASR results, the independent PCM probe, private AppKit test and synthetic speech checks. The baseline is product 1a2d0bed7 with the audit script only. The measured revision is 15af77673. Later changes hide a duplicate progress tooltip and prevent ordinary preference saves from probing the credential store. Both are outside these timings.
+[Raw measurements](measurements.json) include process-tree samples, per-run ASR results, the independent PCM probe, private AppKit test and synthetic speech checks. The baseline is product 1a2d0bed7 with the audit script only. The measured revision is 15af77673. Later changes hide a duplicate progress tooltip, prevent ordinary preference saves from probing the credential store and move pilot encryption to asynchronous calls. The paired measurements predate those changes. See the [handoff](REPORT.md#installer-evidence) for final package size.
 
 Use the [repeatable probes](README.md#repeatable-probes) with Apple Silicon, Electron 43.8.3, release builds, Node 26.0.0 for the driver, Chromium through Playwright, one cached Tiny model and the same synthetic English WAV. Start a new app process with a scratch profile for every run. The interleaved order was A B B A A B. Neither filesystem caches nor other machine activity were controlled. Each run takes five one-second samples at idle after a four-second settle, then five during a Web Audio to MediaRecorder capture. RSS sums descendants and double counts shared pages. CPU percentages are the OS-smoothed sum across processes. With three trials there is no statistical confidence interval.
 
