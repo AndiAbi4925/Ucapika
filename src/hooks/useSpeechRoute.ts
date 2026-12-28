@@ -28,6 +28,12 @@ export function useSpeechRoute() {
     setError("");
     try {
       const result = await api.ucapikaCloud("consent", { enabled: next });
+      if (result.error === "storage") {
+        setError(
+          "Secure storage is unavailable. Unlock your device and allow access, or use on-device speech."
+        );
+        return;
+      }
       if (result.enabled !== next) throw new Error();
       localStorage.setItem("ucapikaCloud", String(next));
       setEnabled(next);

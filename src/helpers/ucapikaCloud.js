@@ -6,6 +6,49 @@ const { isFromWindow } = require("./ipcSender");
 const idPattern = /^[a-f0-9-]{36}$/;
 const maxSize = 9600044;
 
+// Keep new recordings separate from legacy provider credentials. macOS can
+// require interactive approval, so the main thread must never wait synchronously.
+function recordingCrypto(osStore, timeout = 15000) {
+  const prefix = Buffer.from("UCAP-OS1\n");
+  async function bounded(operation) {
+    let timer;
+    try {
+      return await Promise.race([
+        operation(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Secure storage unavailable")), timeout);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async function ready() {
+    if (!(await osStore.isAsyncEncryptionAvailable()))
+      throw new Error("Secure storage unavailable");
+    if (process.platform === "linux" && osStore.getSelectedStorageBackend() === "basic_text")
+      throw new Error("Secure storage unavailable");
+  }
+  return {
+    check: () => bounded(ready),
+    encrypt: (value) =>
+      bounded(async () => {
+        await ready();
+        return Buffer.concat([prefix, await osStore.encryptStringAsync(value)]);
+      }),
+    decrypt: (bytes) =>
+      bounded(async () => {
+        if (!bytes.subarray(0, prefix.length).equals(prefix)) {
+          // Only a user-initiated read of an early pilot take needs the old key.
+          return require("./secretCrypto").decrypt(bytes);
+        }
+        await ready();
+        const { result } = await osStore.decryptStringAsync(bytes.subarray(prefix.length));
+        return { value: result };
+      }),
+  };
+}
+
 function recoveryStore(root, crypto) {
   async function list() {
     const files = await fs.readdir(root).catch((error) => {
@@ -22,14 +65,17 @@ function recoveryStore(root, crypto) {
       await fs.mkdir(root, { recursive: true, mode: 0o700 });
       const id = randomUUID();
       const file = path.join(root, id);
-      const bytes = crypto.encrypt(audio.toString("base64"));
+      const bytes = await crypto.encrypt(audio.toString("base64"));
       await fs.writeFile(file + ".tmp", bytes, { flag: "wx", mode: 0o600, flush: true });
       await fs.rename(file + ".tmp", file);
       return id;
     },
     async read(id) {
       if (!idPattern.test(id)) throw new Error("Invalid take");
-      return Buffer.from(crypto.decrypt(await fs.readFile(path.join(root, id))).value, "base64");
+      return Buffer.from(
+        (await crypto.decrypt(await fs.readFile(path.join(root, id)))).value,
+        "base64"
+      );
     },
     async remove(id) {
       if (!idPattern.test(id)) throw new Error("Invalid take");
@@ -79,7 +125,8 @@ function registerCloud(ipc, owner, app) {
   const configured =
     process.env.UCAPIKA_PRIVATE_PILOT === "1" && /^[A-Za-z0-9_-]{32,128}$/.test(token || "");
   const root = path.join(app.getPath("userData"), "ucapika-retry");
-  const store = recoveryStore(root, require("./secretCrypto"));
+  const crypto = recordingCrypto(require("electron").safeStorage);
+  const store = recoveryStore(root, crypto);
   const windows = owner.windowManager;
   const active = new Map();
   const allowed = async (event) => {
@@ -116,6 +163,7 @@ function registerCloud(ipc, owner, app) {
       if (panel && action === "consent") {
         if (options.enabled === true) {
           if (!(await allowed(event))) return { error: "blocked" };
+          await crypto.check();
           await fs.mkdir(root, { recursive: true, mode: 0o700 });
           await fs.writeFile(consent, "groq", { mode: 0o600 });
         } else {
@@ -181,4 +229,4 @@ function registerCloud(ipc, owner, app) {
     );
   });
 }
-module.exports = { registerCloud, infer, recoveryStore };
+module.exports = { registerCloud, infer, recoveryStore, recordingCrypto };
