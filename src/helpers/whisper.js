@@ -478,6 +478,36 @@ class WhisperManager extends EventEmitter {
     debugLogger.info(`[Dependencies] Models: ${modelsStatus}`);
   }
 
+  // The first launch of an installed binary can be much slower than a
+  // subsequent decode. Overlap it with speech, without replacing a running
+  // model or contending with a transcription or wake recovery.
+  async warmForCapture(modelName, { vadEnabled, vadConfig }) {
+    const server = this.serverManager;
+    if (
+      !modelName ||
+      this._activeTranscriptions ||
+      this._captureWarmup ||
+      this._rewarmInFlight ||
+      server.isRemote ||
+      server.process ||
+      server.startupPromise
+    ) {
+      return;
+    }
+
+    this._captureWarmup = this.startServer(modelName, {
+      ...this.resolveGpuStartOptions(),
+      vadEnabled,
+      vadModelPath: vadEnabled ? this.getVadModelPath() : null,
+      vadConfig,
+    });
+    try {
+      await this._captureWarmup;
+    } finally {
+      this._captureWarmup = null;
+    }
+  }
+
   async startServer(modelName, options = {}) {
     try {
       return await runLocalModelOperation(
@@ -723,6 +753,11 @@ class WhisperManager extends EventEmitter {
     initialPrompt = null,
     options = {}
   ) {
+    // A very short recording can finish during launch. Recheck the actual
+    // request's model, GPU and VAD settings after speculative startup.
+    if (this._captureWarmup && !options.signal?.aborted) {
+      await this._captureWarmup.catch(() => {});
+    }
     // An already-cancelled upload skips the server boot entirely.
     if (options.signal?.aborted) {
       throw createAbortError("whisper-server transcription cancelled");

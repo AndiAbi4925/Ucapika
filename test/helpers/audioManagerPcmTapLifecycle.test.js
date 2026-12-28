@@ -290,3 +290,26 @@ for (const [label, resolution, previews] of [
     assert.equal(started.length, previews);
   });
 }
+
+test("only local Whisper takes prime the model after capture starts", async (t) => {
+  const { AudioManager } = await loadWithSettings(t, {
+    useLocalWhisper: true,
+    localTranscriptionProvider: "whisper",
+    whisperModel: "tiny",
+    showTranscriptionPreview: false,
+  });
+  const events = [];
+  globalThis.window.electronAPI.warmWhisperForCapture = async (model) => {
+    events.push(model);
+    throw new Error("simulated warm-up failure");
+  };
+  for (const cloud of [false, true]) {
+    const manager = startingManager(AudioManager, { prepared: null, tap: null, events });
+    try {
+      assert.equal(await manager.startRecording(false, { cloud }), true);
+    } finally {
+      manager.teardownSpeechGate();
+    }
+  }
+  assert.deepEqual(events, ["tap", "acquire", "recorder", "tiny", "tap", "acquire", "recorder"]);
+});

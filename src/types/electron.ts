@@ -2600,6 +2600,7 @@ declare global {
       }>;
 
       // Whisper server lifecycle
+      warmWhisperForCapture?: (model: string) => Promise<void>;
       whisperServerStatus: () => Promise<WhisperServerStatus>;
       whisperGpuRetry: () => Promise<{ success: boolean; willRestart: boolean }>;
 

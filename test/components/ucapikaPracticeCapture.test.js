@@ -13,7 +13,12 @@ test("practice rejects a header-only take and transcribes the next short take", 
   installMicCaptureGlobals(t);
   const calls = [];
   const reservations = [];
+  const warmed = [];
   window.electronAPI = {
+    warmWhisperForCapture: async (model) => {
+      warmed.push(model);
+      throw new Error("Cold start unavailable");
+    },
     setUcapikaPracticeActive: async (id, active) => {
       reservations.push({ id, active });
       return true;
@@ -75,6 +80,7 @@ test("practice rejects a header-only take and transcribes the next short take", 
     await press("Start practice recording");
     await press("Finish recording");
     assert.deepEqual(calls, [3000]);
+    assert.deepEqual(warmed, ["turbo-q5", "turbo-q5"]);
     assert.equal(container.querySelector("textarea").value, "Yes.");
     let copied;
     window.electronAPI.writeClipboard = async (text) => {

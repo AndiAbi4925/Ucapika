@@ -178,6 +178,7 @@ export function UcapikaPractice({
         }
       };
       recorder.start();
+      if (!cloud) void api.warmWhisperForCapture?.(model).catch(() => {});
       capture.timer = window.setTimeout(() => {
         if (recorder.state === "recording") recorder.stop();
       }, MAX_PRACTICE_MS);

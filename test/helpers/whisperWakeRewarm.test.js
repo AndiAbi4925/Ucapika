@@ -375,3 +375,81 @@ test("a remembered failure (the backend never worked) is not retried on wake", a
   assert.equal(await manager.onWakeFromSleep(), false);
   assert.equal(started, false);
 });
+
+test("capture warm-up starts one cold local server and leaves active servers alone", async () => {
+  const manager = new WhisperManager();
+  const starts = [];
+  let ready;
+  manager.startServer = (model, options) =>
+    new Promise((resolve) => {
+      starts.push({ model, options });
+      ready = resolve;
+    });
+  manager.getVadModelPath = () => "/test/silero.bin";
+  const warm = () =>
+    manager.warmForCapture("tiny", { vadEnabled: true, vadConfig: { threshold: 0.6 } });
+  const first = warm();
+  await warm();
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].model, "tiny");
+  assert.equal(starts[0].options.vadModelPath, "/test/silero.bin");
+  assert.equal(starts[0].options.vadConfig.threshold, 0.6);
+  ready({ success: true });
+  await first;
+  assert.equal(manager._captureWarmup, null);
+  manager.serverManager.process = {};
+  await warm();
+  manager.serverManager.process = null;
+  manager.serverManager.isRemote = true;
+  await warm();
+  manager.serverManager.isRemote = false;
+  manager._activeTranscriptions = 1;
+  await warm();
+  assert.equal(starts.length, 1);
+});
+
+test("a short take rechecks the final model after capture warm-up fails", async () => {
+  const manager = new WhisperManager();
+  const models = [];
+  let rejectWarmup;
+  manager.startServer = () =>
+    new Promise((_, reject) => {
+      rejectWarmup = reject;
+    });
+  manager.getModelPath = (model) => model;
+  manager.serverManager.start = async (model) => {
+    models.push(model);
+  };
+  manager.serverManager.transcribe = async () => ({ text: "test" });
+  const pending = assert.rejects(manager.warmForCapture("tiny", {}), /warm-up/);
+  const take = manager._policyAllowedRunServerTranscription(Buffer.from("audio"), "base", "en");
+  assert.deepEqual(models, []);
+  rejectWarmup(new Error("warm-up failed"));
+  await pending;
+  assert.equal((await take).text, "test");
+  assert.deepEqual(models, ["base"]);
+  assert.equal(manager._captureWarmup, null);
+});
+
+test("cancelling while the model starts skips inference", async () => {
+  const manager = new WhisperManager();
+  const controller = new AbortController();
+  let finish;
+  manager.startServer = () =>
+    new Promise((resolve) => {
+      finish = resolve;
+    });
+  manager.serverManager.start = () => assert.fail("cancelled take started a server");
+  const warming = manager.warmForCapture("tiny", {});
+  const take = manager._policyAllowedRunServerTranscription(
+    Buffer.from("audio"),
+    "tiny",
+    "en",
+    null,
+    { signal: controller.signal }
+  );
+  controller.abort();
+  finish({ success: true });
+  await warming;
+  await assert.rejects(take, { name: "AbortError" });
+});

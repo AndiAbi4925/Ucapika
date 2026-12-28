@@ -5349,7 +5349,17 @@ class IPCHandlers {
       return this.whisperManager.cancelDownload();
     });
 
-    ipcMain.handle("whisper-server-start", async (event, modelName) => {
+    ipcMain.handle("whisper-server-start", async (event, modelName, reason) => {
+      if (reason === "capture") {
+        if (
+          !isFromWindow(event, this.windowManager.mainWindow) &&
+          !isFromWindow(event, this.windowManager.controlPanelWindow)
+        ) return;
+        return this.whisperManager.warmForCapture(
+          modelName,
+          this._resolveWhisperVadOptions("dictation")
+        );
+      }
       return this.whisperManager.startServer(
         modelName,
         this.whisperManager.resolveGpuStartOptions()

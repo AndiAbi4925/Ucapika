@@ -535,6 +535,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getAudioDiagnostics: () => ipcRenderer.invoke("get-audio-diagnostics"),
 
   // Whisper server functions (faster repeated transcriptions)
+  warmWhisperForCapture: (modelName) => ipcRenderer.invoke("whisper-server-start", modelName, "capture"),
   whisperServerStart: (modelName) => ipcRenderer.invoke("whisper-server-start", modelName),
   whisperServerStop: () => ipcRenderer.invoke("whisper-server-stop"),
   whisperServerStatus: () => ipcRenderer.invoke("whisper-server-status"),

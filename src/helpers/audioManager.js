@@ -1768,6 +1768,13 @@ registerProcessor("pcm-streaming-processor", PCMStreamingProcessor);
         parakeetModel,
         cohereModel,
       } = getSettings();
+      if (
+        takePreferences && !takePreferences.cloud &&
+        localTranscriptionProvider === "whisper" && whisperModel &&
+        !showTranscriptionPreview && this._runsLocalPreview()
+      ) {
+        void window.electronAPI?.warmWhisperForCapture?.(whisperModel).catch(() => {});
+      }
       const isNvidia = localTranscriptionProvider === "nvidia";
       // Online models stream+commit during capture, so PCM runs even with preview off.
       const streamingCommit = useLocalWhisper && isNvidia && isOnlineParakeetModel(parakeetModel);
