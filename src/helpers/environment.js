@@ -233,19 +233,19 @@ class EnvironmentManager {
   }
 
   async _writeEnvFile(envPath) {
-    // Only strip plaintext secrets once migration has fully completed —
-    // otherwise a partial-migration recovery can lose unencrypted secrets.
-    const stripSecrets =
-      this._encryptionAvailable() && fs.existsSync(this._getMigrationSentinelPath());
+    // Ordinary preference changes must never probe Keychain or copy session
+    // credentials to disk. If a legacy profile could not migrate, preserve its
+    // original file untouched until the credential store is available.
+    if (!fs.existsSync(this._getMigrationSentinelPath()) && fs.existsSync(envPath)) {
+      const old = require("dotenv").parse(await fsPromises.readFile(envPath));
+      if (old.CUSTOM_REASONING_API_KEY || SECRET_KEYS.some((name) => old[name])) {
+        throw new Error("Preferences pending secure credential migration");
+      }
+    }
     let envContent = "# OpenWhispr Environment Variables\n";
     for (const key of PERSISTED_KEYS) {
-      if (stripSecrets && SECRET_KEY_SET.has(key)) continue;
-      if (process.env[key]) {
-        const value =
-          key === "SELF_HOSTED_STT_HEADERS" && !process.env[key].startsWith("base64:")
-            ? `base64:${Buffer.from(process.env[key], "utf8").toString("base64")}`
-            : process.env[key];
-        envContent += `${key}=${value}\n`;
+      if (!SECRET_KEY_SET.has(key) && process.env[key]) {
+        envContent += `${key}=${process.env[key]}\n`;
       }
     }
     const tmpPath = `${envPath}.tmp`;
@@ -258,7 +258,7 @@ class EnvironmentManager {
   }
 
   _saveKey(envVarName, key) {
-    if (SECRET_KEY_SET.has(envVarName) && this._encryptionAvailable()) {
+    if (SECRET_KEY_SET.has(envVarName) && (!key || this._encryptionAvailable())) {
       this._saveSecretKey(envVarName, key).catch((error) => {
         debugLogger.error(
           "Failed to persist encrypted secret",

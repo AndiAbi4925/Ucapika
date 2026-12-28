@@ -70,6 +70,7 @@ function installDotenvStub(t, userDataEnvPath) {
     filename: dotenvPath,
     loaded: true,
     exports: {
+      parse: parseDotenv,
       config: ({ path: envPath, override }) => {
         if (envPath !== userDataEnvPath || !fs.existsSync(envPath)) return { parsed: {} };
         const parsed = parseDotenv(fs.readFileSync(envPath, "utf8"));

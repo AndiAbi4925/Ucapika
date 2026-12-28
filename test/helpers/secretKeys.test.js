@@ -6,7 +6,7 @@ const fs = require("fs");
 const Module = require("module");
 
 // Mock electron and the OS keyring before environment.js / secretCrypto load,
-// so secrets take the plaintext (process.env) fallback path instead of writing
+// so secrets take the memory-only (process.env) path instead of writing
 // to the developer's real keychain.
 const tmpUserData = fs.mkdtempSync(path.join(os.tmpdir(), "ow-secret-test-"));
 process.resourcesPath = tmpUserData; // Electron-only global; harmless dummy for the .env fallback scan
@@ -90,29 +90,39 @@ test("preload BYOK_KEY_BRIDGES mirror the manifest exactly", () => {
   assert.equal(bridgeCount, BYOK_API_KEYS.length, "no extra/missing preload bridges");
 });
 
-test("self-hosted header JSON round-trips through the existing plaintext fallback without dotenv truncation", async () => {
+test("preferences never probe Keychain or serialize session secrets when encryption is unavailable", async (t) => {
+  const env = new EnvironmentManager();
   const serialized = JSON.stringify({
-    dictation: [{ name: "X-API-Key", value: "secret#with'quotes\"and\\slashes" }],
-    upload: [{ name: "X-Upload", value: "a#b" }],
+    dictation: [{ name: "X-API-Key", value: "secret#with'quotes" }],
   });
   const previous = process.env.SELF_HOSTED_STT_HEADERS;
+  const oldKey = process.env.OPENAI_API_KEY;
   try {
-    const env = new EnvironmentManager();
     env.saveSelfHostedSttHeaders(serialized);
+    env.saveOpenAIKey("synthetic-key");
+    assert.equal(env.getSelfHostedSttHeaders(), serialized);
+    assert.equal(env.getOpenAIKey(), "synthetic-key");
+    t.mock.method(env, "_encryptionAvailable", () => assert.fail("Unexpected credential prompt"));
     await env.saveAllKeysToEnvFile();
-    const saved = require("dotenv").parse(fs.readFileSync(path.join(tmpUserData, ".env")));
-    assert.ok(saved.SELF_HOSTED_STT_HEADERS.startsWith("base64:"));
-    process.env.SELF_HOSTED_STT_HEADERS = saved.SELF_HOSTED_STT_HEADERS;
-    assert.equal(new EnvironmentManager().getSelfHostedSttHeaders(), serialized);
-    await env.saveAllKeysToEnvFile();
-    const resaved = require("dotenv").parse(fs.readFileSync(path.join(tmpUserData, ".env")));
-    assert.equal(
-      resaved.SELF_HOSTED_STT_HEADERS,
-      saved.SELF_HOSTED_STT_HEADERS,
-      "no double encoding"
-    );
+    const saved = fs.readFileSync(path.join(tmpUserData, ".env"), "utf8");
+    assert.doesNotMatch(saved, /SELF_HOSTED_STT_HEADERS|OPENAI_API_KEY|synthetic-key|secret#/);
+    process.env.SELF_HOSTED_STT_HEADERS = "base64:" + Buffer.from(serialized).toString("base64");
+    assert.equal(env.getSelfHostedSttHeaders(), serialized, "legacy headers remain readable");
   } finally {
     if (previous === undefined) delete process.env.SELF_HOSTED_STT_HEADERS;
     else process.env.SELF_HOSTED_STT_HEADERS = previous;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
   }
 });
+
+test("an interrupted credential migration cannot overwrite the prior file", async () => {
+  const env = new EnvironmentManager();
+  const file = path.join(tmpUserData, ".env");
+  const original = "OPENAI_API_KEY=legacy-test-value\n";
+  fs.writeFileSync(file, original, { mode: 0o600 });
+  await assert.rejects(env.saveAllKeysToEnvFile(), /pending secure credential migration/);
+  assert.equal(fs.readFileSync(file, "utf8"), original);
+  fs.rmSync(file);
+});
+test.after(() => fs.rmSync(tmpUserData, { recursive: true, force: true }));

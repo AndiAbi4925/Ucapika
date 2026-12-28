@@ -62,7 +62,7 @@ function installDotenvStub(t) {
     id: dotenvPath,
     filename: dotenvPath,
     loaded: true,
-    exports: { config: () => ({ parsed: {} }) },
+    exports: { parse: require("dotenv").parse, config: () => ({ parsed: {} }) },
   };
   t.after(() => {
     if (originalDotenv) require.cache[dotenvPath] = originalDotenv;
