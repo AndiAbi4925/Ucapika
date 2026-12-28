@@ -122,7 +122,18 @@ exports.fixture = async () => {
       assert.equal((await send()).error, "blocked");
       assert.equal(calls, 0);
       await button("Allow cloud processing").click();
-      await button("Switch to this device").waitFor();
+      const allowed = button("Switch to this device");
+      const unavailable = panel.getByText(/Secure storage is unavailable/);
+      await allowed.or(unavailable).first().waitFor({ timeout: 22000 });
+      if (await unavailable.isVisible()) {
+        assert.equal((await api("status")).enabled, false);
+        assert.equal((await send()).error, "blocked");
+        assert.equal(calls, 0);
+        await shot("StorageUnavailable");
+        throw new Error(
+          "Storage unavailable. Verified that consent stayed off and no audio was uploaded."
+        );
+      }
       assert.equal((await send()).error, "offline");
       assert.equal((await api("status")).pending.length, 1);
       await panel.reload();
