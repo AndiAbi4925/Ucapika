@@ -13,9 +13,11 @@ exports.fixture = async () => {
     provider: {
       async transcribe() {
         if (!calls++) throw new Error("simulated outage");
+        if (calls >= 3) await new Promise((resolve) => setTimeout(resolve, 1000));
         return "Synthetic transcript";
       },
       async summarize() {
+        if (calls >= 3) await new Promise((resolve) => setTimeout(resolve, 1000));
         return "Synthetic summary";
       },
     },
@@ -25,6 +27,79 @@ exports.fixture = async () => {
   return {
     env: { UCAPIKA_PRIVATE_PILOT: "1", UCAPIKA_GUEST_TOKEN: token },
     close: () => server.close(),
+    async overlay(panel, out, fixture) {
+      const nav = panel.locator("nav[aria-label=Primary]");
+      await nav.getByText("Settings", { exact: true }).click();
+      await panel.getByLabel("Insert results automatically").uncheck();
+      await panel.getByLabel("Keep the recorder visible when idle").check();
+      await nav.getByText("Dictation", { exact: true }).click();
+      const finish = panel.getByRole("button", { name: /Finish setup|Continue with manual copy/ });
+      await finish.click();
+      await panel.getByLabel("When I use the recording shortcut").selectOption("note");
+      const pages = panel.context().pages();
+      let pill;
+      for (const page of pages) if (await page.locator(".voice-pill-control").count()) pill = page;
+      assert.ok(pill, "recorder window unavailable");
+      pill.setDefaultTimeout(7000);
+      const shot = async (name) =>
+        pill.screenshot({
+          path: require("node:path").join(out, name + ".png"),
+          omitBackground: true,
+        });
+      await pill.evaluate(async (sample) => {
+        if (
+          localStorage.getItem("ucapikaDestination") !== "note" ||
+          localStorage.getItem("ucapikaCloud") !== "true"
+        )
+          throw new Error("Unexpected speech route");
+        const graph = new AudioContext();
+        const input = graph.createBufferSource();
+        input.buffer = await graph.decodeAudioData(Uint8Array.fromBase64(sample).buffer);
+        input.loop = true;
+        const sink = graph.createMediaStreamDestination();
+        input.connect(sink);
+        await graph.resume();
+        input.start();
+        navigator.mediaDevices.getUserMedia = async () => sink.stream.clone();
+      }, fixture);
+      const control = pill.locator(".voice-pill-control");
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(500);
+      await shot("Idle");
+      try {
+        await control.click();
+        await pill.getByRole("timer").waitFor();
+        await wait(1500);
+        await shot("Recording");
+        await pill.getByLabel("Cancel recording").click();
+        await pill.getByRole("timer").waitFor({ state: "detached" });
+        await wait(600);
+        assert.equal(calls, 2);
+        await control.click();
+        await pill.getByRole("timer").waitFor();
+        await wait(2200);
+        await pill.getByLabel("Stop recording").click();
+        await pill.getByText("Transcribing…", { exact: true }).waitFor();
+        await wait(350);
+        assert.doesNotMatch(await pill.locator("body").innerText(), /Processing\.{3}|Processing…/);
+        await shot("Transcribing");
+        await pill.getByText("Creating your summary…", { exact: true }).waitFor();
+        assert.equal(await pill.getByText("Your recording has been saved.").count(), 0);
+        await shot("Summary");
+        await panel.locator(".uc-notes-editor textarea").waitFor();
+        await pill.getByText("Your recording has been saved.").waitFor();
+        await wait(250);
+        await shot("Saved");
+        assert.equal(calls, 3);
+        assert.match(
+          await panel.locator(".uc-notes-editor textarea").inputValue(),
+          /Synthetic summary/
+        );
+      } catch (error) {
+        await shot("Failure");
+        throw error;
+      }
+    },
     async verify(panel, shot) {
       const wav = Buffer.alloc(32044);
       wav.write("RIFF");

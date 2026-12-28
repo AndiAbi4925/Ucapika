@@ -16,7 +16,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ucapika-bench-"));
 const profile = path.join(scratch, "profile");
 for (const name of ["profile", "models", "whisper-models", "parakeet-models", "diarization-models"])
   fs.mkdirSync(path.join(scratch, name));
-if (tiny)
+if (tiny && !testPilot)
   fs.copyFileSync(
     tiny,
     path.join(
@@ -120,6 +120,7 @@ async function bench() {
     }
     if (pilot) {
       await pilot.verify(panel, shot);
+      if (tiny) await pilot.overlay(panel, out, fs.readFileSync(tiny).toString("base64"));
       stats.recovery = true;
       return;
     }

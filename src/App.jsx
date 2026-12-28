@@ -551,7 +551,7 @@ export default function App() {
           )}
           <PillTooltip
             content={canReopenLiveTranscript ? t("transcriptionPreview.label") : micTooltip}
-            disabled={panelMounted}
+            disabled={panelMounted || (ucapika && isVisuallyProcessing)}
             align={voicePillPopoverAlign}
           >
             <VoicePill
